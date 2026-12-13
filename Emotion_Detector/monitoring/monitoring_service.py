@@ -181,13 +181,9 @@ class MonitoringService:
                         self._set_error("Camera stopped returning frames.")
                     break
 
-                boxes = detect_faces(
-                    frame, face_detector,
-                    min_face_size=self.min_face_size,
-                    max_faces=1,
-                )
-                # Publish the raw camera frame immediately. Preview no longer
-                # waits for face detection or emotion inference to finish.
+                # Publish the raw camera frame before inference so the
+                # browser preview remains responsive even when the model is slow.
+
                 boxes = detect_faces(
                     frame, face_detector,
                     min_face_size=self.min_face_size,
