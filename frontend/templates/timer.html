@@ -5,12 +5,10 @@
 
 {% block content %}
 <div class="grid lg:grid-cols-3 gap-6">
-  <div
-    class="lg:col-span-2 rounded-3xl border border-hairline bg-surface p-8 lg:p-12 flex flex-col items-center text-center">
+  <div class="lg:col-span-2 rounded-3xl border border-hairline bg-surface p-8 lg:p-12 flex flex-col items-center text-center">
     <p class="text-xs uppercase tracking-widest text-ink2 mb-2" id="timer-status">Ready when you are</p>
     <p class="font-mono text-6xl lg:text-7xl tracking-tight mb-2" id="timer-display">00:00:00</p>
-    <p class="text-sm text-ink2 mb-6">Session duration: <span class="font-mono text-[#EDEEF7]" id="session-duration">0
-        min</span></p>
+    <p class="text-sm text-ink2 mb-6">Session duration: <span class="font-mono text-[#EDEEF7]" id="session-duration">0 min</span></p>
 
     <div class="w-full max-w-sm mb-6">
       <label class="text-xs text-ink2 block mb-2 text-left" for="subject-select">Subject</label>
@@ -23,19 +21,19 @@
       </select>
     </div>
 
+    <label class="flex items-center gap-3 text-sm mb-6 cursor-pointer">
+      <input id="monitoring-toggle" type="checkbox" class="accent-violet">
+      <span>Enable AI Focus Monitor (webcam)</span>
+    </label>
+
     <div class="flex flex-wrap items-center justify-center gap-3">
-      <button id="start-btn"
-        class="rounded-xl bg-gradient-to-r from-violet to-cyan px-6 py-3 text-sm font-semibold text-ink hover:opacity-90 transition">Start</button>
-      <button id="pause-btn"
-        class="rounded-xl border border-hairline px-6 py-3 text-sm font-semibold hover:bg-elevated transition hidden">Pause</button>
-      <button id="resume-btn"
-        class="rounded-xl border border-hairline px-6 py-3 text-sm font-semibold hover:bg-elevated transition hidden">Resume</button>
-      <button id="stop-btn"
-        class="rounded-xl border border-hairline px-6 py-3 text-sm font-semibold text-coral hover:bg-elevated transition hidden">Stop</button>
+      <button id="start-btn" class="rounded-xl bg-gradient-to-r from-violet to-cyan px-6 py-3 text-sm font-semibold text-ink hover:opacity-90 transition">Start</button>
+      <button id="pause-btn" class="rounded-xl border border-hairline px-6 py-3 text-sm font-semibold hover:bg-elevated transition hidden">Pause</button>
+      <button id="resume-btn" class="rounded-xl border border-hairline px-6 py-3 text-sm font-semibold hover:bg-elevated transition hidden">Resume</button>
+      <button id="stop-btn" class="rounded-xl border border-hairline px-6 py-3 text-sm font-semibold text-coral hover:bg-elevated transition hidden">Stop</button>
     </div>
 
-    <div id="live-waveform" class="waveform mt-8 hidden">
-      <span></span><span></span><span></span><span></span><span></span></div>
+    <div id="live-waveform" class="waveform mt-8 hidden"><span></span><span></span><span></span><span></span><span></span></div>
     <div class="flex items-center gap-3 mt-4">
       <p id="save-status" class="text-xs text-ink2 hidden"></p>
       <button id="retry-save-btn" class="text-xs text-violet hover:underline hidden">Retry save</button>
@@ -45,22 +43,38 @@
   <div class="rounded-3xl border border-hairline bg-elevated p-6 flex flex-col">
     <h3 class="font-display text-lg mb-4">This session</h3>
     <dl class="space-y-4 text-sm">
-      <div class="flex justify-between">
-        <dt class="text-ink2">Distractions logged</dt>
-        <dd class="font-mono" id="distraction-count">0</dd>
-      </div>
-      <div class="flex justify-between">
-        <dt class="text-ink2">Estimated focus score</dt>
-        <dd class="font-mono" id="focus-estimate">—</dd>
-      </div>
+      <div class="flex justify-between"><dt class="text-ink2">Distractions logged</dt><dd class="font-mono" id="distraction-count">0</dd></div>
+      <div class="flex justify-between"><dt class="text-ink2">Estimated focus score</dt><dd class="font-mono" id="focus-estimate">—</dd></div>
     </dl>
-    <button id="log-distraction"
-      class="mt-6 w-full rounded-xl border border-hairline py-2.5 text-sm hover:bg-surface transition" disabled>I got
-      distracted</button>
-    <p class="text-xs text-ink2 mt-4">Logging distractions helps NeoMind AI estimate your focus score for this session —
-      mock calculation for now.</p>
+    <button id="log-distraction" class="mt-6 w-full rounded-xl border border-hairline py-2.5 text-sm hover:bg-surface transition" disabled>I got distracted</button>
+    <p class="text-xs text-ink2 mt-4">Manual distraction logging contributes to the timer's estimated score.</p>
   </div>
 </div>
+
+<section class="mt-6 rounded-3xl border border-hairline bg-surface p-6">
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+    <div>
+      <h3 class="font-display text-lg">AI Focus Monitor</h3>
+      <p id="monitor-status" class="text-xs text-ink2 mt-1">Monitoring is off.</p>
+    </div>
+    <span id="monitor-camera-status" class="text-xs text-ink2">Camera: not started</span>
+  </div>
+  <div class="grid md:grid-cols-2 gap-5">
+    <div class="rounded-2xl bg-elevated overflow-hidden min-h-40 flex items-center justify-center">
+      <img id="webcam-preview" class="w-full h-auto hidden" alt="Live webcam preview">
+      <p id="webcam-placeholder" class="text-xs text-ink2 p-6 text-center">Enable the monitor before starting a study session to see the webcam preview.</p>
+    </div>
+    <dl class="grid grid-cols-2 gap-4 text-sm content-start">
+      <div><dt class="text-ink2">Face detected</dt><dd id="monitor-face" class="font-mono mt-1">—</dd></div>
+      <div><dt class="text-ink2">Emotion label</dt><dd id="monitor-emotion" class="font-mono mt-1">—</dd></div>
+      <div><dt class="text-ink2">Focus state</dt><dd id="monitor-focus-state" class="font-mono mt-1">—</dd></div>
+      <div><dt class="text-ink2">AI focus score</dt><dd id="monitor-focus-score" class="font-mono mt-1">—</dd></div>
+      <div><dt class="text-ink2">AI distractions</dt><dd id="monitor-distractions" class="font-mono mt-1">—</dd></div>
+      <div><dt class="text-ink2">Distraction time</dt><dd id="monitor-distraction-time" class="font-mono mt-1">—</dd></div>
+    </dl>
+  </div>
+  <p class="text-xs text-ink2 mt-4">The focus score is a prototype estimate based on face visibility, not a scientific measurement of attention. Monitoring continues while the study timer is paused.</p>
+</section>
 {% endblock %}
 
 {% block scripts %}
