@@ -84,8 +84,9 @@ function renderMonitoringStatus(data = {}) {
     : monitoringRequested
       ? "Monitoring: Inactive"
       : "Monitoring is inactive.");
-  cameraStatusEl.textContent = monitoringAvailable ? "Camera: connected" :
-    (data.error ? "Camera: unavailable" : "Camera: off");
+  cameraStatusEl.textContent = data.error ? "Camera: unavailable" :
+    (data.is_running && monitoringAvailable ? "Camera: connected" :
+      (monitoringRequested && data.camera_available ? "Camera: stopped" : "Camera: off"));
 
   monitorFaceEl.textContent = data.face_detected === undefined ? "Not detected" : (data.face_detected ? "Detected" : "Not detected");
   monitorEmotionEl.textContent = data.emotion && data.emotion !== "unknown" ? data.emotion : "—";
