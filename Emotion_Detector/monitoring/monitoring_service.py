@@ -1,14 +1,7 @@
-"""Reusable, thread-safe webcam monitoring service.
-
-This module wraps the existing face_detector.py, model.py and
-focus_monitor.py components. It does not create a window, train a model,
-or depend on FastAPI.
-"""
-
+"""Reusable, thread-safe webcam monitoring service."""
 from __future__ import annotations
 
 import threading
-import time
 from pathlib import Path
 from typing import Any
 
@@ -19,27 +12,19 @@ DEFAULT_DISTRACTION_THRESHOLD = 3.0
 
 def _empty_status() -> dict[str, Any]:
     return {
+        "camera_available": False,
         "face_detected": False,
         "emotion": "unknown",
         "focus_state": "unknown",
         "focus_score": 0.0,
         "distraction_count": 0,
         "total_distraction_time": 0.0,
+        "total_monitored_time": 0.0,
     }
 
 
 class MonitoringService:
-    """Owns one monitoring session and exposes a small public interface.
-
-    Example:
-        monitor = MonitoringService()
-        monitor.start_monitoring()
-        status = monitor.get_status()
-        monitor.stop_monitoring()
-
-    Emotion inference is optional: if the checkpoint or PyTorch stack is
-    unavailable, face/focus monitoring continues and emotion stays unknown.
-    """
+    """Owns one monitoring session; webcam access starts only on request."""
 
     def __init__(
         self,
@@ -70,11 +55,9 @@ class MonitoringService:
         self._preview_frame: bytes | None = None
 
     def start_monitoring(self) -> bool:
-        """Start monitoring in a background thread; return whether started."""
         with self._lock:
             if self._worker is not None and self._worker.is_alive():
                 return True
-
             self._stop_event.clear()
             self._status = _empty_status()
             self._last_error = None
@@ -88,15 +71,8 @@ class MonitoringService:
             return True
 
     def stop_monitoring(self) -> None:
-        """Stop the worker and release the webcam.
-
-        The worker normally releases the camera in its finally block. If a
-        camera read is slow to return, this method also requests release after
-        a short join so the read can unblock.
-        """
         self._stop_event.set()
         worker = self._worker
-
         if worker is not None and worker is not threading.current_thread():
             worker.join(timeout=3.0)
 
@@ -116,7 +92,6 @@ class MonitoringService:
                 self._worker = None
 
     def get_status(self) -> dict[str, Any]:
-        """Return a copy of the current public status."""
         with self._lock:
             status = dict(self._status)
             if self._last_error:
@@ -124,12 +99,10 @@ class MonitoringService:
             return status
 
     def get_preview_frame(self) -> bytes | None:
-        """Return the latest webcam frame encoded as JPEG, if available."""
         with self._lock:
             return self._preview_frame
 
     def is_monitoring(self) -> bool:
-        """Return whether the monitoring worker is currently running."""
         worker = self._worker
         return worker is not None and worker.is_alive()
 
@@ -148,40 +121,16 @@ class MonitoringService:
     def _monitor_loop(self) -> None:
         camera = None
         try:
-            # Import lazily so importing this service doesn't immediately
-            # initialize OpenCV/PyTorch or fail when optional ML deps are absent.
             import cv2
 
             try:
-                from ..face_detector import (
-                    DEFAULT_MIN_FACE,
-                    crop_face,
-                    detect_faces,
-                    load_face_detector,
-                )
+                from ..face_detector import crop_face, detect_faces, load_face_detector
                 from ..focus_monitor import FocusMonitor
-                from ..model import (
-                    DEFAULT_MODEL_PATH,
-                    load_model,
-                    preprocess_frame,
-                    select_device,
-                )
+                from ..model import DEFAULT_MODEL_PATH, load_model, preprocess_frame, select_device
             except ImportError:
-                # Also supports running from inside Emotion_Detector:
-                # from monitoring import MonitoringService
-                from face_detector import (
-                    DEFAULT_MIN_FACE,
-                    crop_face,
-                    detect_faces,
-                    load_face_detector,
-                )
+                from face_detector import crop_face, detect_faces, load_face_detector
                 from focus_monitor import FocusMonitor
-                from model import (
-                    DEFAULT_MODEL_PATH,
-                    load_model,
-                    preprocess_frame,
-                    select_device,
-                )
+                from model import DEFAULT_MODEL_PATH, load_model, preprocess_frame, select_device
 
             camera = (
                 cv2.VideoCapture(self.camera_index, self.camera_backend)
@@ -195,13 +144,12 @@ class MonitoringService:
                 self._set_error(f"Camera {self.camera_index} is unavailable.")
                 return
 
-            face_detector = load_face_detector()
-            focus_monitor = FocusMonitor(
-                distraction_threshold=self.distraction_threshold
-            )
+            self._set_status(camera_available=True)
 
-            # Emotion classification is deliberately optional. The focus
-            # pipeline uses face presence only, never the emotion label.
+            face_detector = load_face_detector()
+            focus_monitor = FocusMonitor(distraction_threshold=self.distraction_threshold)
+
+            # Emotion inference is optional; face/focus tracking continues without it.
             model = class_names = img_size = device = torch = None
             try:
                 import torch as torch_module
@@ -224,8 +172,7 @@ class MonitoringService:
                     break
 
                 boxes = detect_faces(
-                    frame,
-                    face_detector,
+                    frame, face_detector,
                     min_face_size=self.min_face_size,
                     max_faces=1,
                 )
@@ -239,14 +186,10 @@ class MonitoringService:
                             tensor = preprocess_frame(face_crop, img_size).to(device)
                             with torch.no_grad():
                                 logits = model(tensor)
-                                probabilities = torch.nn.functional.softmax(
-                                    logits, dim=1
-                                )
+                                probabilities = torch.nn.functional.softmax(logits, dim=1)
                                 _, index = torch.max(probabilities, dim=1)
                             emotion = str(class_names[index.item()])
                     except Exception as exc:
-                        # A single bad inference must not terminate the
-                        # monitoring session.
                         self._set_error(f"Emotion inference failed: {exc}")
 
                 snapshot = focus_monitor.update(
@@ -260,15 +203,11 @@ class MonitoringService:
                     focus_score=snapshot["focus_score"],
                     distraction_count=snapshot["distraction_count"],
                     total_distraction_time=snapshot["total_distraction_time"],
+                    total_monitored_time=snapshot["total_monitored_time"],
                 )
 
-                # Encode the already-captured frame for the API preview.
-                # This reuses the monitoring camera instead of opening a
-                # second VideoCapture instance.
                 encoded_ok, encoded_frame = cv2.imencode(
-                    ".jpg",
-                    frame,
-                    [int(cv2.IMWRITE_JPEG_QUALITY), 80],
+                    ".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 80]
                 )
                 if encoded_ok:
                     self._set_preview_frame(encoded_frame.tobytes())
@@ -285,10 +224,6 @@ class MonitoringService:
                 if self._camera is camera:
                     self._camera = None
             self._set_preview_frame(None)
-
-            # Keep the final counters/status available after stopping.
-            if self._stop_event.is_set():
-                return
 
     def __enter__(self) -> "MonitoringService":
         self.start_monitoring()
