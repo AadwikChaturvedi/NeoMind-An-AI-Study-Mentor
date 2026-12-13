@@ -243,11 +243,6 @@ class MonitoringService:
                     total_monitored_time=snapshot["total_monitored_time"],
                 )
 
-                encoded_ok, encoded_frame = cv2.imencode(
-                    ".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 80]
-                )
-                if encoded_ok:
-                    self._set_preview_frame(encoded_frame.tobytes())
 
         except Exception as exc:
             self._set_error(f"Monitoring error: {exc}")
