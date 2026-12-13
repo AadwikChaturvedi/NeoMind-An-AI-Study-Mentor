@@ -27,7 +27,7 @@ const monitoringToggle = document.getElementById("monitoring-toggle");
 const monitorStatusEl = document.getElementById("monitor-status");
 const cameraStatusEl = document.getElementById("monitor-camera-status");
 const webcamPreview = document.getElementById("webcam-preview");
-const webcamPlaceholder = document.getElementById("webcam-placeholder");
+const webcamPreviewWrap = document.getElementById("webcam-preview-wrap");
 const monitorFaceEl = document.getElementById("monitor-face");
 const monitorEmotionEl = document.getElementById("monitor-emotion");
 const monitorFocusStateEl = document.getElementById("monitor-focus-state");
@@ -80,25 +80,25 @@ async function saveSession(payload) {
 function renderMonitoringStatus(data = {}) {
   monitoringAvailable = Boolean(data.camera_available);
   monitorStatusEl.textContent = data.error || (data.is_running
-    ? "AI monitoring is active."
+    ? "Monitoring: Active"
     : monitoringRequested
-      ? "Monitoring has stopped."
-      : "Monitoring is off.");
+      ? "Monitoring: Inactive"
+      : "Monitoring is inactive.");
   cameraStatusEl.textContent = monitoringAvailable ? "Camera: connected" :
-    (data.error ? "Camera: unavailable" : "Camera: waiting");
+    (data.error ? "Camera: unavailable" : "Camera: off");
 
-  monitorFaceEl.textContent = data.face_detected === undefined ? "—" : (data.face_detected ? "Yes" : "No");
-  monitorEmotionEl.textContent = data.emotion || "—";
-  monitorFocusStateEl.textContent = data.focus_state || "—";
+  monitorFaceEl.textContent = data.face_detected === undefined ? "Not detected" : (data.face_detected ? "Detected" : "Not detected");
+  monitorEmotionEl.textContent = data.emotion && data.emotion !== "unknown" ? data.emotion : "—";
+  const stateLabels = { focused: "Focused", distracted: "Distracted", no_face: "No Face", unknown: "No Face" };
+  monitorFocusStateEl.textContent = stateLabels[data.focus_state] || "No Face";
   monitorFocusScoreEl.textContent = data.focus_score === undefined ? "—" : `${Math.round(data.focus_score)} / 100`;
-  monitorDistractionsEl.textContent = data.distraction_count ?? "—";
+  monitorDistractionsEl.textContent = data.distraction_count ?? "0";
   monitorDistractionTimeEl.textContent = data.total_distraction_time === undefined
-    ? "—" : `${Number(data.total_distraction_time).toFixed(1)} s`;
+    ? "0.0 s" : `${Number(data.total_distraction_time).toFixed(1)} s`;
 
-  if (monitoringRequested && data.camera_available && webcamPreview.classList.contains("hidden")) {
+  if (monitoringRequested && data.camera_available && webcamPreviewWrap.classList.contains("hidden")) {
     webcamPreview.src = `${MONITOR_API_URL}/preview`;
-    webcamPreview.classList.remove("hidden");
-    webcamPlaceholder.classList.add("hidden");
+    webcamPreviewWrap.classList.remove("hidden");
   }
   if (!data.is_running && monitoringPollId !== null && monitoringRequested && data.error) {
     clearInterval(monitoringPollId);
@@ -172,8 +172,7 @@ async function stopMonitoring() {
   }
 
   webcamPreview.removeAttribute("src");
-  webcamPreview.classList.add("hidden");
-  webcamPlaceholder.classList.remove("hidden");
+  webcamPreviewWrap.classList.add("hidden");
   renderMonitoringStatus({ ...(finalStatus || {}), is_running: false });
   return finalStatus;
 }
@@ -184,10 +183,9 @@ function resetMonitoringDisplay() {
   if (monitoringPollId !== null) clearInterval(monitoringPollId);
   monitoringPollId = null;
   webcamPreview.removeAttribute("src");
-  webcamPreview.classList.add("hidden");
-  webcamPlaceholder.classList.remove("hidden");
-  monitorStatusEl.textContent = "Monitoring is off.";
-  cameraStatusEl.textContent = "Camera: not started";
+  webcamPreviewWrap.classList.add("hidden");
+  monitorStatusEl.textContent = "Monitoring is inactive.";
+  cameraStatusEl.textContent = "Camera: off";
   monitorFaceEl.textContent = "—";
   monitorEmotionEl.textContent = "—";
   monitorFocusStateEl.textContent = "—";
@@ -203,6 +201,7 @@ function start() {
   saveStatus.classList.add("hidden");
   retrySaveBtn.classList.add("hidden");
 
+  resetMonitoringDisplay();
   monitoringToggle.disabled = true;
   monitoringRequested = monitoringToggle.checked;
   monitoringAvailable = false;
@@ -286,7 +285,9 @@ async function stop() {
   seconds = 0;
   updateDisplays();
   monitoringStartPromise = null;
-  resetMonitoringDisplay();
+  // Keep the final metrics visible after stopping; reset them when the next
+  // session starts with monitoring disabled or explicitly reset by the user.
+  monitoringRequested = false;
 }
 
 async function retrySave() {
