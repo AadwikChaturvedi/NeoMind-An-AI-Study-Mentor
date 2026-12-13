@@ -258,7 +258,9 @@ async function stop() {
     duration: Math.round(seconds / 60),
     // Keep the legacy field populated with the AI count so older consumers remain compatible.
     distractions: monitoringRequested ? (finalMetrics?.distraction_count ?? 0) : 0,
-    focus_score: finalMetrics?.focus_score ?? 0,
+    // SessionCreate expects an integer for the legacy focus_score field.
+    // Preserve the precise monitoring value separately in monitor_focus_score.
+    focus_score: Math.round(finalMetrics?.focus_score ?? 0),
     monitoring_enabled: monitoringRequested,
     monitoring_available: Boolean(finalMetrics?.camera_available || monitoringAvailable),
     face_detected: finalMetrics?.face_detected ?? null,
