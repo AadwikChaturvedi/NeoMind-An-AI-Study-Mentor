@@ -284,10 +284,7 @@ async function stop() {
   }
 
   seconds = 0;
-  distractions = 0;
   updateDisplays();
-  distractionCountEl.textContent = "0";
-  focusEstimateEl.textContent = "—";
   monitoringStartPromise = null;
   resetMonitoringDisplay();
 }
@@ -307,9 +304,5 @@ pauseBtn.addEventListener("click", pause);
 resumeBtn.addEventListener("click", resume);
 stopBtn.addEventListener("click", stop);
 retrySaveBtn.addEventListener("click", retrySave);
-logDistractionBtn.addEventListener("click", () => {
-  distractions++;
-  distractionCountEl.textContent = distractions;
-});
 
 updateDisplays();
