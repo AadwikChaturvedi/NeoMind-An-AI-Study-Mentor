@@ -4,8 +4,8 @@
 {% block page_title %}Study Timer{% endblock %}
 
 {% block content %}
-<div class="grid lg:grid-cols-3 gap-6">
-  <div class="lg:col-span-2 rounded-3xl border border-hairline bg-surface p-8 lg:p-12 flex flex-col items-center text-center">
+<div class="grid grid-cols-1 gap-6">
+  <div class="rounded-3xl border border-hairline bg-surface p-8 lg:p-12 flex flex-col items-center text-center">
     <p class="text-xs uppercase tracking-widest text-ink2 mb-2" id="timer-status">Ready when you are</p>
     <p class="font-mono text-6xl lg:text-7xl tracking-tight mb-2" id="timer-display">00:00:00</p>
     <p class="text-sm text-ink2 mb-6">Session duration: <span class="font-mono text-[#EDEEF7]" id="session-duration">0 min</span></p>
@@ -40,15 +40,6 @@
     </div>
   </div>
 
-  <div class="rounded-3xl border border-hairline bg-elevated p-6 flex flex-col">
-    <h3 class="font-display text-lg mb-4">This session</h3>
-    <dl class="space-y-4 text-sm">
-      <div class="flex justify-between"><dt class="text-ink2">Distractions logged</dt><dd class="font-mono" id="distraction-count">0</dd></div>
-      <div class="flex justify-between"><dt class="text-ink2">Estimated focus score</dt><dd class="font-mono" id="focus-estimate">—</dd></div>
-    </dl>
-    <button id="log-distraction" class="mt-6 w-full rounded-xl border border-hairline py-2.5 text-sm hover:bg-surface transition" disabled>I got distracted</button>
-    <p class="text-xs text-ink2 mt-4">Manual distraction logging contributes to the timer's estimated score.</p>
-  </div>
 </div>
 
 <section class="mt-6 rounded-3xl border border-hairline bg-surface p-6">
