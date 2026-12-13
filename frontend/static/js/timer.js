@@ -1,16 +1,15 @@
-// timer.js — Study Timer logic + backend connection.
-//
-// On Stop, session data is POSTed to POST /sessions (the general
-// sessions API — see backend/app/routes/sessions.py). That endpoint
-// expects integers, so duration is rounded to whole minutes before
-// sending.
-
+// Study timer + optional AI focus-monitor integration.
 const SESSIONS_API_URL = "/sessions";
+const MONITOR_API_URL = "/monitor";
 
 let seconds = 0;
 let intervalId = null;
 let distractions = 0;
-let lastFailedPayload = null; // kept around so "Retry save" can resend it
+let lastFailedPayload = null;
+let monitoringRequested = false;
+let monitoringAvailable = false;
+let monitoringPollId = null;
+let monitoringStartPromise = null;
 
 const display = document.getElementById("timer-display");
 const sessionDurationEl = document.getElementById("session-duration");
@@ -28,10 +27,22 @@ const logDistractionBtn = document.getElementById("log-distraction");
 const saveStatus = document.getElementById("save-status");
 const retrySaveBtn = document.getElementById("retry-save-btn");
 
-function formatClock(s) {
-  const h = String(Math.floor(s / 3600)).padStart(2, "0");
-  const m = String(Math.floor((s % 3600) / 60)).padStart(2, "0");
-  const sec = String(s % 60).padStart(2, "0");
+const monitoringToggle = document.getElementById("monitoring-toggle");
+const monitorStatusEl = document.getElementById("monitor-status");
+const cameraStatusEl = document.getElementById("monitor-camera-status");
+const webcamPreview = document.getElementById("webcam-preview");
+const webcamPlaceholder = document.getElementById("webcam-placeholder");
+const monitorFaceEl = document.getElementById("monitor-face");
+const monitorEmotionEl = document.getElementById("monitor-emotion");
+const monitorFocusStateEl = document.getElementById("monitor-focus-state");
+const monitorFocusScoreEl = document.getElementById("monitor-focus-score");
+const monitorDistractionsEl = document.getElementById("monitor-distractions");
+const monitorDistractionTimeEl = document.getElementById("monitor-distraction-time");
+
+function formatClock(value) {
+  const h = String(Math.floor(value / 3600)).padStart(2, "0");
+  const m = String(Math.floor((value % 3600) / 60)).padStart(2, "0");
+  const sec = String(value % 60).padStart(2, "0");
   return `${h}:${m}:${sec}`;
 }
 
@@ -50,8 +61,8 @@ function estimateFocusScore() {
 function tick() {
   seconds++;
   updateDisplays();
-  const est = estimateFocusScore();
-  focusEstimateEl.textContent = est === null ? "—" : est;
+  const estimate = estimateFocusScore();
+  focusEstimateEl.textContent = estimate === null ? "—" : estimate;
 }
 
 function showButtons({ start = false, pause = false, resume = false, stop = false }) {
@@ -61,31 +72,141 @@ function showButtons({ start = false, pause = false, resume = false, stop = fals
   stopBtn.classList.toggle("hidden", !stop);
 }
 
-// Sends session data to the backend. Returns { ok, message } instead of
-// throwing, so callers (stop() and the retry button) can just show
-// whatever message comes back without duplicating try/catch logic.
 async function saveSession(payload) {
   try {
-    const res = await fetch(SESSIONS_API_URL, {
+    const response = await fetch(SESSIONS_API_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
-
-    if (res.ok) {
-      return { ok: true, message: "Saved to your study log." };
-    }
-
-    // Server responded, but rejected the request (bad data, server error, etc.)
-    if (res.status >= 400 && res.status < 500) {
+    if (response.ok) return { ok: true, message: "Saved to your study log." };
+    if (response.status >= 400 && response.status < 500) {
       return { ok: false, message: "The server rejected this session's data. It wasn't saved." };
     }
     return { ok: false, message: "The server had a problem saving this session. Try again shortly." };
-  } catch (err) {
-    // fetch() itself threw — almost always a network/connectivity issue
-    console.error("Failed to reach the server:", err);
+  } catch (error) {
+    console.error("Failed to save session:", error);
     return { ok: false, message: "Couldn't reach the server. Check your connection and try again." };
   }
+}
+
+function renderMonitoringStatus(data = {}) {
+  monitoringAvailable = Boolean(data.camera_available);
+  monitorStatusEl.textContent = data.error || (data.is_running
+    ? "AI monitoring is active."
+    : monitoringRequested
+      ? "Monitoring has stopped."
+      : "Monitoring is off.");
+  cameraStatusEl.textContent = monitoringAvailable ? "Camera: connected" :
+    (data.error ? "Camera: unavailable" : "Camera: waiting");
+
+  monitorFaceEl.textContent = data.face_detected === undefined ? "—" : (data.face_detected ? "Yes" : "No");
+  monitorEmotionEl.textContent = data.emotion || "—";
+  monitorFocusStateEl.textContent = data.focus_state || "—";
+  monitorFocusScoreEl.textContent = data.focus_score === undefined ? "—" : `${Math.round(data.focus_score)} / 100`;
+  monitorDistractionsEl.textContent = data.distraction_count ?? "—";
+  monitorDistractionTimeEl.textContent = data.total_distraction_time === undefined
+    ? "—" : `${Number(data.total_distraction_time).toFixed(1)} s`;
+
+  if (monitoringRequested && data.camera_available && webcamPreview.classList.contains("hidden")) {
+    webcamPreview.src = `${MONITOR_API_URL}/preview`;
+    webcamPreview.classList.remove("hidden");
+    webcamPlaceholder.classList.add("hidden");
+  }
+  if (!data.is_running && monitoringPollId !== null && monitoringRequested && data.error) {
+    clearInterval(monitoringPollId);
+    monitoringPollId = null;
+  }
+}
+
+async function fetchMonitoringStatus() {
+  try {
+    const response = await fetch(`${MONITOR_API_URL}/status`, { cache: "no-store" });
+    if (!response.ok) throw new Error(`Status request failed (${response.status})`);
+    const data = await response.json();
+    renderMonitoringStatus(data);
+    if (monitoringRequested && data.is_running === false && data.error) {
+      monitorStatusEl.textContent = data.error;
+    }
+    return data;
+  } catch (error) {
+    console.error("Monitoring status error:", error);
+    monitorStatusEl.textContent = "Could not retrieve monitoring status.";
+    return null;
+  }
+}
+
+async function startMonitoring() {
+  monitoringRequested = true;
+  monitoringAvailable = false;
+  monitorStatusEl.textContent = "Starting webcam monitor…";
+  cameraStatusEl.textContent = "Camera: starting";
+  try {
+    const response = await fetch(`${MONITOR_API_URL}/start`, { method: "POST" });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not start monitoring.");
+    if (result.status) renderMonitoringStatus(result.status);
+    monitoringPollId = setInterval(fetchMonitoringStatus, 1000);
+    await fetchMonitoringStatus();
+  } catch (error) {
+    console.error("Could not start AI monitoring:", error);
+    monitorStatusEl.textContent = `Monitoring unavailable: ${error.message}`;
+    cameraStatusEl.textContent = "Camera: unavailable";
+    monitoringAvailable = false;
+  }
+}
+
+async function stopMonitoring() {
+  if (!monitoringRequested) return null;
+  if (monitoringStartPromise) await monitoringStartPromise;
+
+  if (monitoringPollId !== null) {
+    clearInterval(monitoringPollId);
+    monitoringPollId = null;
+  }
+
+  let finalStatus = null;
+  try {
+    const response = await fetch(`${MONITOR_API_URL}/stop`, { method: "POST" });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not stop monitoring.");
+    finalStatus = result.status || null;
+  } catch (error) {
+    console.error("Could not stop AI monitoring:", error);
+    monitorStatusEl.textContent = `Monitor stop warning: ${error.message}`;
+  }
+
+  // Read once more after stop so the saved payload uses the final counters.
+  try {
+    const response = await fetch(`${MONITOR_API_URL}/status`, { cache: "no-store" });
+    if (response.ok) finalStatus = await response.json();
+  } catch (error) {
+    console.warn("Could not retrieve final monitor metrics:", error);
+  }
+
+  webcamPreview.removeAttribute("src");
+  webcamPreview.classList.add("hidden");
+  webcamPlaceholder.classList.remove("hidden");
+  renderMonitoringStatus({ ...(finalStatus || {}), is_running: false });
+  return finalStatus;
+}
+
+function resetMonitoringDisplay() {
+  monitoringRequested = false;
+  monitoringAvailable = false;
+  if (monitoringPollId !== null) clearInterval(monitoringPollId);
+  monitoringPollId = null;
+  webcamPreview.removeAttribute("src");
+  webcamPreview.classList.add("hidden");
+  webcamPlaceholder.classList.remove("hidden");
+  monitorStatusEl.textContent = "Monitoring is off.";
+  cameraStatusEl.textContent = "Camera: not started";
+  monitorFaceEl.textContent = "—";
+  monitorEmotionEl.textContent = "—";
+  monitorFocusStateEl.textContent = "—";
+  monitorFocusScoreEl.textContent = "—";
+  monitorDistractionsEl.textContent = "—";
+  monitorDistractionTimeEl.textContent = "—";
 }
 
 function start() {
@@ -98,10 +219,19 @@ function start() {
   saveStatus.classList.add("hidden");
   retrySaveBtn.classList.add("hidden");
 
+  monitoringToggle.disabled = true;
+  monitoringRequested = monitoringToggle.checked;
+  monitoringAvailable = false;
+  if (monitoringRequested) {
+    monitoringStartPromise = startMonitoring();
+  } else {
+    resetMonitoringDisplay();
+  }
+
   intervalId = setInterval(tick, 1000);
   status.textContent = "Session in progress";
   showButtons({ pause: true, stop: true });
-  subjectSelect.disabled = true; // locked for the whole session — including through pause/resume
+  subjectSelect.disabled = true;
   liveWaveform.classList.remove("hidden");
   livePill?.classList.remove("hidden");
   livePill?.classList.add("flex");
@@ -126,22 +256,38 @@ async function stop() {
   clearInterval(intervalId);
   showButtons({ start: true });
   subjectSelect.disabled = false;
+  monitoringToggle.disabled = false;
   liveWaveform.classList.add("hidden");
   livePill?.classList.add("hidden");
   livePill?.classList.remove("flex");
   logDistractionBtn.disabled = true;
 
-  const payload = {
-    duration: Math.round(seconds / 60), // whole minutes — /sessions expects an int
-    distractions: distractions,
-    focus_score: estimateFocusScore() ?? 0,
-  };
-
-  status.textContent = "Saving session…";
+  status.textContent = "Stopping monitor and saving session…";
   saveStatus.classList.remove("hidden");
-  saveStatus.textContent = "Saving to your study log…";
+  saveStatus.textContent = "Collecting final monitoring metrics…";
   retrySaveBtn.classList.add("hidden");
 
+  let finalMetrics = null;
+  if (monitoringRequested) {
+    finalMetrics = await stopMonitoring();
+  }
+
+  const payload = {
+    duration: Math.round(seconds / 60),
+    distractions,
+    focus_score: estimateFocusScore() ?? 0,
+    monitoring_enabled: monitoringRequested,
+    monitoring_available: Boolean(finalMetrics?.camera_available || monitoringAvailable),
+    face_detected: finalMetrics?.face_detected ?? null,
+    emotion: finalMetrics?.emotion ?? null,
+    focus_state: finalMetrics?.focus_state ?? null,
+    monitor_focus_score: finalMetrics?.focus_score ?? null,
+    monitor_distraction_count: finalMetrics?.distraction_count ?? null,
+    total_distraction_time: finalMetrics?.total_distraction_time ?? null,
+    total_monitored_time: finalMetrics?.total_monitored_time ?? null,
+  };
+
+  saveStatus.textContent = "Saving to your study log…";
   const result = await saveSession(payload);
   saveStatus.textContent = result.message;
 
@@ -159,21 +305,18 @@ async function stop() {
   updateDisplays();
   distractionCountEl.textContent = "0";
   focusEstimateEl.textContent = "—";
+  monitoringStartPromise = null;
+  resetMonitoringDisplay();
 }
 
 async function retrySave() {
   if (!lastFailedPayload) return;
   retrySaveBtn.classList.add("hidden");
   saveStatus.textContent = "Retrying…";
-
   const result = await saveSession(lastFailedPayload);
   saveStatus.textContent = result.message;
-
-  if (result.ok) {
-    lastFailedPayload = null;
-  } else {
-    retrySaveBtn.classList.remove("hidden");
-  }
+  if (result.ok) lastFailedPayload = null;
+  else retrySaveBtn.classList.remove("hidden");
 }
 
 startBtn.addEventListener("click", start);
