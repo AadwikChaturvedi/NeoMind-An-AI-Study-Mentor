@@ -183,6 +183,11 @@ class MonitoringService:
 
                 # Publish the raw camera frame before inference so the
                 # browser preview remains responsive even when the model is slow.
+                encoded_ok, encoded_frame = cv2.imencode(
+                    ".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 80]
+                )
+                if encoded_ok:
+                    self._set_preview_frame(encoded_frame.tobytes())
 
                 boxes = detect_faces(
                     frame, face_detector,
