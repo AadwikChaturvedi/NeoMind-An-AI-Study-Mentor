@@ -34,3 +34,13 @@ def stop_monitoring() -> None:
 def get_monitoring_status() -> dict:
     """Return a snapshot of the latest monitoring metrics."""
     return _monitor.get_status()
+
+
+def get_preview_frame() -> bytes | None:
+    """Return the latest JPEG frame from the active monitoring session."""
+    return _monitor.get_preview_frame()
+
+
+def is_monitoring() -> bool:
+    """Return whether the monitoring worker is currently running."""
+    return _monitor.is_monitoring()
