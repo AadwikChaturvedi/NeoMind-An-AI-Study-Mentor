@@ -74,12 +74,8 @@ def webcam_preview():
             detail="Start monitoring first using POST /monitor/start.",
         )
 
-    if monitoring_manager.get_preview_frame() is None:
-        raise HTTPException(
-            status_code=409,
-            detail="The camera is starting. Wait a moment, then open this endpoint again.",
-        )
-
+    # Do not reject the first request just because the first frame has not
+    # arrived yet. The MJPEG generator waits for the worker to publish it.
     return StreamingResponse(
         _preview_stream(),
         media_type="multipart/x-mixed-replace; boundary=frame",
