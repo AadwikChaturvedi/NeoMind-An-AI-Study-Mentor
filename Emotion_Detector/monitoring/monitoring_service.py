@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import threading
+from collections import Counter, deque
 from pathlib import Path
 from typing import Any
 
@@ -146,6 +147,9 @@ class MonitoringService:
 
             self._set_status(camera_available=True)
 
+            # Load AI components before opening the camera. This avoids the
+            # browser requesting /preview while the camera is open but no
+            # frames have been published yet.
             face_detector = load_face_detector()
             focus_monitor = FocusMonitor(distraction_threshold=self.distraction_threshold)
 
@@ -159,6 +163,12 @@ class MonitoringService:
                 model, class_names, img_size = load_model(checkpoint, device)
             except Exception as exc:
                 self._set_error(f"Emotion model unavailable: {exc}")
+
+            # A short rolling vote prevents frame-to-frame label flicker.
+            emotion_history = deque(maxlen=7)
+            stable_emotion = "uncertain"
+            minimum_emotion_confidence = 0.60
+            minimum_stable_votes = 4
 
             while not self._stop_event.is_set():
                 with self._resource_lock:
@@ -176,10 +186,19 @@ class MonitoringService:
                     min_face_size=self.min_face_size,
                     max_faces=1,
                 )
+                # Publish the raw camera frame immediately. Preview no longer
+                # waits for face detection or emotion inference to finish.
+                boxes = detect_faces(
+                    frame, face_detector,
+                    min_face_size=self.min_face_size,
+                    max_faces=1,
+                )
                 face_detected = bool(boxes)
-                emotion = "unknown"
 
-                if face_detected and model is not None:
+                if not face_detected:
+                    emotion_history.clear()
+                    stable_emotion = "unknown"
+                elif model is not None:
                     try:
                         face_crop = crop_face(frame, boxes[0])
                         if face_crop is not None and face_crop.size > 0:
@@ -187,11 +206,28 @@ class MonitoringService:
                             with torch.no_grad():
                                 logits = model(tensor)
                                 probabilities = torch.nn.functional.softmax(logits, dim=1)
-                                _, index = torch.max(probabilities, dim=1)
-                            emotion = str(class_names[index.item()])
+                                confidence, index = torch.max(probabilities, dim=1)
+
+                            predicted_emotion = str(class_names[index.item()])
+                            if float(confidence.item()) >= minimum_emotion_confidence:
+                                emotion_history.append(predicted_emotion)
+                            else:
+                                emotion_history.append(None)
+
+                            votes = Counter(
+                                label for label in emotion_history if label is not None
+                            )
+                            if votes:
+                                candidate, vote_count = votes.most_common(1)[0]
+                                if vote_count >= minimum_stable_votes:
+                                    stable_emotion = candidate
+                            if not votes or max(votes.values()) < minimum_stable_votes:
+                                if stable_emotion == "uncertain":
+                                    stable_emotion = "uncertain"
                     except Exception as exc:
                         self._set_error(f"Emotion inference failed: {exc}")
 
+                emotion = stable_emotion if face_detected and model is not None else "unknown"
                 snapshot = focus_monitor.update(
                     face_detected=face_detected,
                     emotion=emotion if emotion != "unknown" else None,
