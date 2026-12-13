@@ -67,6 +67,7 @@ class MonitoringService:
         self._camera = None
         self._status = _empty_status()
         self._last_error: str | None = None
+        self._preview_frame: bytes | None = None
 
     def start_monitoring(self) -> bool:
         """Start monitoring in a background thread; return whether started."""
@@ -77,6 +78,7 @@ class MonitoringService:
             self._stop_event.clear()
             self._status = _empty_status()
             self._last_error = None
+            self._preview_frame = None
             self._worker = threading.Thread(
                 target=self._monitor_loop,
                 name="NeoMindMonitoring",
@@ -120,6 +122,20 @@ class MonitoringService:
             if self._last_error:
                 status["error"] = self._last_error
             return status
+
+    def get_preview_frame(self) -> bytes | None:
+        """Return the latest webcam frame encoded as JPEG, if available."""
+        with self._lock:
+            return self._preview_frame
+
+    def is_monitoring(self) -> bool:
+        """Return whether the monitoring worker is currently running."""
+        worker = self._worker
+        return worker is not None and worker.is_alive()
+
+    def _set_preview_frame(self, frame: bytes | None) -> None:
+        with self._lock:
+            self._preview_frame = frame
 
     def _set_status(self, **changes: Any) -> None:
         with self._lock:
@@ -246,6 +262,17 @@ class MonitoringService:
                     total_distraction_time=snapshot["total_distraction_time"],
                 )
 
+                # Encode the already-captured frame for the API preview.
+                # This reuses the monitoring camera instead of opening a
+                # second VideoCapture instance.
+                encoded_ok, encoded_frame = cv2.imencode(
+                    ".jpg",
+                    frame,
+                    [int(cv2.IMWRITE_JPEG_QUALITY), 80],
+                )
+                if encoded_ok:
+                    self._set_preview_frame(encoded_frame.tobytes())
+
         except Exception as exc:
             self._set_error(f"Monitoring error: {exc}")
         finally:
@@ -257,6 +284,7 @@ class MonitoringService:
             with self._resource_lock:
                 if self._camera is camera:
                     self._camera = None
+            self._set_preview_frame(None)
 
             # Keep the final counters/status available after stopping.
             if self._stop_event.is_set():
