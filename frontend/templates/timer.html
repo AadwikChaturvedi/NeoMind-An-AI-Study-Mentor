@@ -42,29 +42,46 @@
 
 </div>
 
-<section class="mt-6 rounded-3xl border border-hairline bg-surface p-6">
+<section class="mt-5 rounded-2xl border border-hairline bg-surface p-5">
   <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
     <div>
-      <h3 class="font-display text-lg">AI Focus Monitor</h3>
-      <p id="monitor-status" class="text-xs text-ink2 mt-1">Monitoring is off.</p>
+      <h3 class="font-display text-base">Focus Monitoring</h3>
+      <p id="monitor-status" class="text-xs text-ink2 mt-1">Monitoring is inactive.</p>
     </div>
-    <span id="monitor-camera-status" class="text-xs text-ink2">Camera: not started</span>
+    <span id="monitor-camera-status" class="text-xs text-ink2 rounded-full bg-elevated px-3 py-1">Camera: off</span>
   </div>
-  <div class="grid md:grid-cols-2 gap-5">
-    <div class="rounded-2xl bg-elevated overflow-hidden min-h-40 flex items-center justify-center">
-      <img id="webcam-preview" class="w-full h-auto hidden" alt="Live webcam preview">
-      <p id="webcam-placeholder" class="text-xs text-ink2 p-6 text-center">Enable the monitor before starting a study session to see the webcam preview.</p>
+
+  <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+    <div class="rounded-xl bg-elevated p-3">
+      <p class="text-xs text-ink2">Face</p>
+      <p id="monitor-face" class="font-semibold text-sm mt-1">Not detected</p>
     </div>
-    <dl class="grid grid-cols-2 gap-4 text-sm content-start">
-      <div><dt class="text-ink2">Face detected</dt><dd id="monitor-face" class="font-mono mt-1">—</dd></div>
-      <div><dt class="text-ink2">Emotion label</dt><dd id="monitor-emotion" class="font-mono mt-1">—</dd></div>
-      <div><dt class="text-ink2">Focus state</dt><dd id="monitor-focus-state" class="font-mono mt-1">—</dd></div>
-      <div><dt class="text-ink2">AI focus score</dt><dd id="monitor-focus-score" class="font-mono mt-1">—</dd></div>
-      <div><dt class="text-ink2">AI distractions</dt><dd id="monitor-distractions" class="font-mono mt-1">—</dd></div>
-      <div><dt class="text-ink2">Distraction time</dt><dd id="monitor-distraction-time" class="font-mono mt-1">—</dd></div>
-    </dl>
+    <div class="rounded-xl bg-elevated p-3">
+      <p class="text-xs text-ink2">Current state</p>
+      <p id="monitor-focus-state" class="font-semibold text-sm mt-1">No Face</p>
+    </div>
+    <div class="rounded-xl bg-elevated p-3">
+      <p class="text-xs text-ink2">Focus score</p>
+      <p id="monitor-focus-score" class="font-mono font-semibold text-sm mt-1">—</p>
+    </div>
+    <div class="rounded-xl bg-elevated p-3">
+      <p class="text-xs text-ink2">Distraction count</p>
+      <p id="monitor-distractions" class="font-mono font-semibold text-sm mt-1">0</p>
+    </div>
+    <div class="rounded-xl bg-elevated p-3">
+      <p class="text-xs text-ink2">Distraction time</p>
+      <p id="monitor-distraction-time" class="font-mono font-semibold text-sm mt-1">0.0 s</p>
+    </div>
+    <div class="rounded-xl bg-elevated p-3">
+      <p class="text-xs text-ink2">Emotion (experimental)</p>
+      <p id="monitor-emotion" class="font-semibold text-sm mt-1">—</p>
+    </div>
   </div>
-  <p class="text-xs text-ink2 mt-4">The focus score is a prototype estimate based on face visibility, not a scientific measurement of attention. Monitoring continues while the study timer is paused.</p>
+
+  <div id="webcam-preview-wrap" class="hidden mt-4 max-w-xs overflow-hidden rounded-xl bg-elevated">
+    <img id="webcam-preview" class="block w-full h-auto" alt="Live webcam preview">
+  </div>
+  <p class="text-xs text-ink2 mt-3">Focus score is a prototype estimate based on face visibility, not a scientific measurement of attention. Monitoring continues while the timer is paused.</p>
 </section>
 {% endblock %}
 
