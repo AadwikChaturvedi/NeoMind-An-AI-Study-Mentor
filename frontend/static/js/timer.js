@@ -4,7 +4,6 @@ const MONITOR_API_URL = "/monitor";
 
 let seconds = 0;
 let intervalId = null;
-let distractions = 0;
 let lastFailedPayload = null;
 let monitoringRequested = false;
 let monitoringAvailable = false;
@@ -21,9 +20,6 @@ const resumeBtn = document.getElementById("resume-btn");
 const stopBtn = document.getElementById("stop-btn");
 const liveWaveform = document.getElementById("live-waveform");
 const livePill = document.getElementById("live-pill");
-const distractionCountEl = document.getElementById("distraction-count");
-const focusEstimateEl = document.getElementById("focus-estimate");
-const logDistractionBtn = document.getElementById("log-distraction");
 const saveStatus = document.getElementById("save-status");
 const retrySaveBtn = document.getElementById("retry-save-btn");
 
@@ -51,18 +47,9 @@ function updateDisplays() {
   sessionDurationEl.textContent = `${Math.floor(seconds / 60)} min`;
 }
 
-function estimateFocusScore() {
-  const minutes = seconds / 60;
-  if (minutes < 1) return null;
-  const penalty = distractions * 6;
-  return Math.max(20, Math.min(99, Math.round(95 - penalty + Math.random() * 4)));
-}
-
 function tick() {
   seconds++;
   updateDisplays();
-  const estimate = estimateFocusScore();
-  focusEstimateEl.textContent = estimate === null ? "—" : estimate;
 }
 
 function showButtons({ start = false, pause = false, resume = false, stop = false }) {
@@ -211,10 +198,7 @@ function resetMonitoringDisplay() {
 
 function start() {
   seconds = 0;
-  distractions = 0;
   lastFailedPayload = null;
-  distractionCountEl.textContent = "0";
-  focusEstimateEl.textContent = "—";
   updateDisplays();
   saveStatus.classList.add("hidden");
   retrySaveBtn.classList.add("hidden");
@@ -235,7 +219,6 @@ function start() {
   liveWaveform.classList.remove("hidden");
   livePill?.classList.remove("hidden");
   livePill?.classList.add("flex");
-  logDistractionBtn.disabled = false;
 }
 
 function pause() {
@@ -260,7 +243,6 @@ async function stop() {
   liveWaveform.classList.add("hidden");
   livePill?.classList.add("hidden");
   livePill?.classList.remove("flex");
-  logDistractionBtn.disabled = true;
 
   status.textContent = "Stopping monitor and saving session…";
   saveStatus.classList.remove("hidden");
@@ -274,8 +256,9 @@ async function stop() {
 
   const payload = {
     duration: Math.round(seconds / 60),
-    distractions,
-    focus_score: estimateFocusScore() ?? 0,
+    // Keep the legacy field populated with the AI count so older consumers remain compatible.
+    distractions: monitoringRequested ? (finalMetrics?.distraction_count ?? 0) : 0,
+    focus_score: finalMetrics?.focus_score ?? 0,
     monitoring_enabled: monitoringRequested,
     monitoring_available: Boolean(finalMetrics?.camera_available || monitoringAvailable),
     face_detected: finalMetrics?.face_detected ?? null,
