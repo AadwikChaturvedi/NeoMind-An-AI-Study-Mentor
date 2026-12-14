@@ -59,7 +59,12 @@ def _get_client() -> genai.Client:
                 "GEMINI_API_KEY is not set. Add it to the project .env file.",
                 status_code=500,
             )
-        _client = genai.Client(api_key=api_key)
+        # Bound provider latency so the Mentor cannot wait indefinitely.
+    # google-genai HttpOptions.timeout is expressed in milliseconds.
+    _client = genai.Client(
+        api_key=api_key,
+        http_options=types.HttpOptions(timeout=30_000),
+    )
     return _client
 
 
