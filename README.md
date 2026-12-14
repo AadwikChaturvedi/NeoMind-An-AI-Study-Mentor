@@ -1,187 +1,128 @@
-# 🧠 NeoMind AI
+# NeoMind AI
 
-> **An AI-powered study mentor designed to help students stay focused during online learning.**
+> **Your Intelligent Study Companion for Focused Online Learning**
 
-NeoMind AI is a full-stack AI learning and productivity platform developed as a **CBSE Class 12 Artificial Intelligence Capstone Project** at **Delhi Public School, Kalyanpur**.
-
-The project is designed around a simple problem: online learning provides flexibility, but maintaining concentration and tracking productive study time can be difficult.
-
-NeoMind combines study-session tracking, productivity analytics, AI-powered mentoring, and a foundation for computer-vision-based focus monitoring into one application.
-
----
+NeoMind AI is an AI-powered learning and productivity platform designed to help students stay focused during online learning. It combines study-session tracking, productivity analytics, webcam-based focus monitoring, and an AI mentor into a single application.
 
 ## 🎯 Problem Statement
 
-Students increasingly depend on online classes and self-study platforms, but studying in front of a computer can introduce distractions and make it difficult to measure actual productivity.
+Online learning gives students flexibility, but it also creates an environment where distractions can easily reduce concentration and productivity.
 
-NeoMind AI aims to provide a digital study companion that helps students:
+NeoMind AI aims to address this problem by monitoring study sessions, analyzing focus-related activity, and providing personalized guidance to help students build better study habits.
 
-- Track their study sessions
-- Understand their study habits
-- Monitor productivity trends
-- Receive AI-powered study guidance
-- Build more consistent study routines
+## ✨ Planned Features
 
----
+### 📊 Dashboard
 
-# ✨ Features
+A centralized overview of the student's productivity, including:
 
-## 📊 Dashboard
+* Total study time
+* Focus score
+* Number of study sessions
+* Productivity statistics
+* Recent activity
 
-The dashboard provides a centralized overview of the student's study activity.
+### ⏱️ Study Timer
 
-Planned metrics include:
+Track focused study sessions with:
 
-- Total study time
-- Study sessions
-- Focus score
-- Productivity statistics
-- Recent activity
+* Start / pause / resume / stop controls
+* Session duration tracking
+* Persistent study-session records
+* Study history
 
----
+### 🤖 AI Mentor
 
-## ⏱️ Study Sessions
+An AI-powered study companion using the Gemini API to:
 
-NeoMind provides infrastructure for recording study sessions.
+* Motivate students
+* Suggest study strategies
+* Help students improve focus
+* Provide personalized productivity advice
 
-Each session can contain information such as:
+### 📹 Webcam Focus Monitoring
 
-- Duration
-- Distraction count
-- Focus score
-- Timestamp
+NeoMind uses computer vision to monitor study-session activity.
 
-Session data is stored in SQLite through the backend database layer.
+The planned monitoring system can track indicators such as:
 
----
+* Whether a face is present
+* Periods when the student is away
+* Potential distraction periods
+* Focus-related session statistics
 
-## 🤖 AI Mentor
+The system is intended as a productivity aid rather than a medical or psychological assessment.
 
-NeoMind includes a Gemini-powered AI mentor.
+### 📈 Analytics
 
-The mentor is designed to help students with:
+Visualize productivity trends through:
 
-- Study strategies
-- Productivity advice
-- Motivation
-- Focus improvement
-- General academic planning
+* Daily and weekly study hours
+* Focus trends
+* Distraction statistics
+* Productivity scores
 
-The Gemini integration is handled through the FastAPI backend rather than exposing the API key directly to the frontend.
+### 📄 Reports
 
----
+Generate summaries of study performance, including:
 
-## 📈 Analytics
+* Total study time
+* Average focus score
+* Distraction statistics
+* Productivity insights
 
-The analytics system is designed to turn study-session data into useful productivity information.
+## 🏗️ Technology Stack
 
-Potential metrics include:
+| Component       | Technology                                  |
+| --------------- | ------------------------------------------- |
+| Frontend        | HTML, Tailwind CSS, JavaScript              |
+| Backend         | Python, FastAPI                             |
+| Database        | SQLite                                      |
+| AI              | Gemini API                                  |
+| Computer Vision | OpenCV                                      |
+| ML Model        | PyTorch                                     |
+| Charts          | Chart.js / equivalent visualization library |
 
-- Daily study duration
-- Weekly study duration
-- Focus trends
-- Distraction statistics
-- Productivity trends
+## 📁 Project Architecture
 
----
-
-## 📄 Reports
-
-NeoMind includes a reporting system for generating summaries of study activity.
-
-Reports can be used to review:
-
-- Study duration
-- Focus performance
-- Productivity information
-- Session history
-
-PDF generation is supported through `fpdf2`.
-
----
-
-## 📹 Computer Vision Focus Monitoring
-
-A computer-vision component is being developed separately for NeoMind.
-
-The planned monitoring system is intended to identify focus-related signals such as:
-
-- Face presence
-- Periods when the student is away
-- Potential distraction periods
-- Focus-related session metrics
-
-The project uses **OpenCV** and **PyTorch** for this component.
-
-> ⚠️ Webcam monitoring is an active development component and should not be considered fully integrated into the current application unless the corresponding monitoring service is present and connected.
-
-The system is intended as a **productivity aid**, not as a medical, psychological, or behavioral diagnosis.
-
----
-
-# 🏗️ Technology Stack
-
-| Layer | Technology |
-|---|---|
-| Frontend | HTML, CSS, JavaScript |
-| Templates | Jinja2 |
-| Backend | Python + FastAPI |
-| Database | SQLite |
-| ORM | SQLAlchemy |
-| Generative AI | Google Gemini API |
-| Computer Vision | OpenCV |
-| Machine Learning | PyTorch |
-| PDF Reports | fpdf2 |
-
----
-
-# 📁 Project Structure
-
-```text
-NeoMind-An-AI-Study-Mentor/
-│
+```
+NeoMind-AI/
 ├── backend/
-│   └── app/
-│       ├── main.py
-│       ├── config.py
-│       ├── database.py
-│       │
-│       ├── models/
-│       │   ├── user.py
-│       │   ├── study_session.py
-│       │   └── report.py
-│       │
-│       ├── schemas/
-│       │   ├── user.py
-│       │   ├── study_session.py
-│       │   └── report.py
-│       │
-│       ├── routes/
-│       │   ├── health.py
-│       │   ├── sessions.py
-│       │   ├── mentor.py
-│       │   ├── analytics.py
-│       │   └── reports.py
-│       │
-│       ├── services/
-│       │   ├── gemini_service.py
-│       │   └── analytics_service.py
-│       │
-│       └── utils/
-│           └── helpers.py
-│
+│   ├── app/
+│   │   ├── main.py            # FastAPI entry point
+│   │   ├── config.py          # Env config loader
+│   │   ├── database.py        # DB engine/session setup
+│   │   ├── models/            # SQLAlchemy tables
+│   │   │   ├── user.py
+│   │   │   ├── study_session.py
+│   │   │   └── report.py
+│   │   ├── schemas/           # Pydantic request/response models
+│   │   │   ├── user.py
+│   │   │   ├── study_session.py
+│   │   │   └── report.py
+│   │   ├── routes/            # One router per feature
+│   │   │   ├── dashboard.py
+│   │   │   ├── timer.py
+│   │   │   ├── mentor.py
+│   │   │   ├── analytics.py
+│   │   │   └── reports.py
+│   │   ├── services/          # Business logic / external calls
+│   │   │   ├── gemini_service.py
+│   │   │   └── analytics_service.py
+│   │   └── utils/
+│   │       └── helpers.py
+│   ├── requirements.txt
+│   └── .env.example
 ├── frontend/
-│   ├── templates/
+│   ├── templates/              # Jinja2 pages
 │   │   ├── base.html
 │   │   ├── dashboard.html
 │   │   ├── timer.html
 │   │   ├── mentor.html
 │   │   ├── analytics.html
 │   │   └── reports.html
-│   │
 │   └── static/
-│       ├── css/
-│       │   └── style.css
+│       ├── css/style.css
 │       ├── js/
 │       │   ├── dashboard.js
 │       │   ├── timer.js
@@ -189,159 +130,153 @@ NeoMind-An-AI-Study-Mentor/
 │       │   ├── analytics.js
 │       │   └── reports.js
 │       └── images/
-│
-├── neomind.db
-├── requirements.txt
-├── .env.example
 ├── .gitignore
 └── README.md
- ```
+```
 
+## 🔐 Authentication
 
-## 📌 Project Status
+NeoMind is designed to support user accounts so that each student can maintain their own:
 
-**Status: Active Development 🚧**
+* Profile
+* Study sessions
+* Analytics
+* Reports
+* AI mentor interactions
 
-NeoMind AI is currently being developed as a Class 12 Artificial Intelligence capstone project.
+Passwords should never be stored directly; authentication should use secure password hashing and token-based authorization.
 
-The core application structure and major modules are being developed incrementally. Some features are functional, while others are still under development and integration.
+## 🚀 Getting Started
 
-### Current Development Areas
+### 1. Clone the repository
 
-- ✅ FastAPI backend architecture
-- ✅ SQLite database integration
-- ✅ Dashboard interface
-- ✅ Study session/timer functionality
-- ✅ AI Mentor interface
-- ✅ Analytics module
-- ✅ Report generation structure
-- 🚧 User authentication
-- 🚧 Webcam-based focus monitoring
-- 🚧 Computer vision integration with the main application
-- 🚧 Final UI/UX refinement
-- 🚧 End-to-end testing
+```bash
+git clone <repository-url>
+cd neomind
+```
 
-The project is intentionally being developed in stages so that each module can be tested independently before being integrated into the complete system.
+### 2. Create a virtual environment
 
----
+```bash
+python -m venv venv
+```
 
-# 🔮 Future Development
+Activate it on Windows:
 
-NeoMind AI is designed to be expandable beyond its current capstone implementation.
+```bash
+venv\Scripts\activate
+```
 
-Possible future improvements include:
+### 3. Install dependencies
 
-### 🧠 Advanced AI Personalization
+```bash
+pip install -r requirements.txt
+```
 
-- Personalized study recommendations based on previous study sessions
-- Adaptive study plans based on academic goals
-- AI-generated revision strategies
-- Identification of frequently asked or weak topics
-- More context-aware AI mentoring
+### 4. Configure environment variables
 
-### 👁️ Advanced Focus Monitoring
+Create a `.env` file:
 
-The current computer-vision concept can be expanded to provide more meaningful study-session insights.
+```env
+GEMINI_API_KEY=your_gemini_api_key
+JWT_SECRET_KEY=your_secret_key
+```
 
-Possible improvements include:
+### 5. Start the FastAPI backend
 
-- Face presence detection
-- Attention direction estimation
-- Eye-closure detection
-- Distraction-duration tracking
-- Focus-score calculation
-- Distraction frequency analysis
-- Session-level attention analytics
+```bash
+uvicorn backend.main:app --reload
+```
 
-Future versions could combine these signals to provide a more complete picture of a student's study habits.
+### 6. Open the frontend
 
-### 📊 Advanced Analytics
+Serve the frontend using the project's configured frontend server or development setup.
 
-Future versions could introduce:
+## 🔒 Privacy
 
-- Weekly and monthly productivity trends
-- Subject-wise study analysis
-- Focus-score trends
-- Study consistency tracking
-- Personalized productivity insights
-- Long-term progress visualization
+Webcam monitoring should be designed with privacy in mind. Camera processing should be limited to what is necessary for the focus-monitoring feature, and sensitive webcam data should not be unnecessarily stored.
 
-### 💬 Improved AI Mentor
+## 🧪 Project Status
 
-The AI Mentor could eventually support:
+**Current status:** MVP in development.
 
-- Doubt solving
-- Topic explanations
-- Revision assistance
-- Quiz generation
-- Flashcard generation
-- Personalized motivation
-- Study-plan generation
+The project is being developed incrementally, with the major components being integrated and tested individually before final deployment.
 
-### 📱 Cross-Platform Development
+## 🎓 Academic Purpose
 
-A future version could potentially be converted into:
+NeoMind AI is being developed as a **CBSE Class 12 Artificial Intelligence Capstone Project**. The project demonstrates the application of:
 
-- Progressive Web App (PWA)
-- Android application
-- Desktop application
+* Artificial Intelligence
+* Machine Learning
+* Computer Vision
+* Generative AI
+* Web Development
+* Database Management
 
-This would allow students to use NeoMind across multiple devices.
+## 👥 Team
 
-### 🔐 Security & Privacy Improvements
-
-As the project grows, additional security features could include:
-
-- Improved authentication and authorization
-- Secure password management
-- Better session management
-- User-specific data isolation
-- Improved protection of study analytics
-- Privacy-focused webcam processing
+**Project:** NeoMind AI
+**Type:** CBSE AI Capstone Project
+**Institution:** Delhi Public School, Kalyanpur
 
 ---
 
-# 🎓 Academic Context
+### Future Improvements
 
-NeoMind AI is being developed as a **Class 12 Artificial Intelligence capstone project**.
+Potential future enhancements include:
 
-The project focuses on applying concepts from Artificial Intelligence, Computer Vision, Natural Language Processing, data handling, and software development to solve a practical problem faced by students.
-
-### Problem Identified
-
-With the increasing use of online classes, video lectures, online coaching platforms, and digital study resources, students often have difficulty maintaining concentration for extended periods.
-
-Traditional study applications generally provide timers or productivity statistics, but they may not actively respond to a student's study behavior.
-
-### Proposed Solution
-
-NeoMind AI aims to combine:
-
-> **Study Management + Artificial Intelligence + Computer Vision + Analytics**
-
-into a single learning companion.
-
-The system is intended to help students:
-
-- Maintain focused study sessions
-- Monitor their study habits
-- Understand their productivity patterns
-- Receive AI-based assistance
-- Review their study performance
-- Build more consistent study habits
-
-### Educational Objective
-
-The project also serves as an opportunity to demonstrate practical implementation of concepts learned through the Artificial Intelligence curriculum, including:
-
-- Problem identification
-- Data handling
-- Artificial Intelligence
-- Machine Learning concepts
-- Computer Vision
-- Natural Language Processing
-- Data analysis
-- Software development
-- Human-computer interaction
+* Advanced attention estimation
+* Personalized study recommendations
+* More detailed productivity analytics
+* Teacher/parent dashboards
+* Improved AI-powered study planning
+* Cross-device synchronization
 
 ---
+
+**NeoMind AI — Study smarter. Stay focused. Learn better.**
+
+## Phase 6 — FastAPI Monitoring Integration
+
+**Status: Implemented; local webcam preview and monitoring endpoints manually verified.**
+
+The reusable computer-vision monitor is exposed through the FastAPI backend. The camera is opened only after an explicit start request. The API and preview use the same camera capture session.
+
+### Run the backend
+
+From the repository root, activate the project's virtual environment, install dependencies, and run:
+
+```powershell
+python -m pip install -r requirements.txt
+python -m uvicorn app.main:app --reload --app-dir backend
+```
+
+Open the interactive API documentation at `http://127.0.0.1:8000/docs`.
+
+### Monitoring API
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| POST | `/monitor/start` | Start the background monitoring worker. |
+| GET | `/monitor/status` | Read the latest face, emotion, and focus metrics. |
+| GET | `/monitor/preview` | View the live webcam feed as an MJPEG stream in a browser. |
+| POST | `/monitor/stop` | Stop monitoring and release the camera. |
+
+### Manual test sequence
+
+1. Call `POST /monitor/start` in Swagger.
+2. Wait briefly for the camera and first frame to initialize.
+3. Open `http://127.0.0.1:8000/monitor/preview` in a separate browser tab.
+4. Poll `GET /monitor/status` and confirm that the values update while monitoring runs.
+5. Call `POST /monitor/stop` and confirm that the camera is released and the preview stream ends.
+
+A successful `POST /monitor/start` response means the start request was accepted; use `GET /monitor/status` to check the worker's actual runtime state and any reported error. The preview endpoint returns HTTP 409 if monitoring has not started or the first frame is not ready.
+
+### Monitoring notes and limitations
+
+- The backend does not open an OpenCV desktop preview window. The live preview is served through `/monitor/preview`.
+- Face presence and absence are used as heuristic focus indicators. They do not measure attention scientifically.
+- Emotion inference is optional. If the model or checkpoint is unavailable, face/focus monitoring can continue with emotion reported as `unknown`.
+- Webcam frames are streamed for the live preview and are not intentionally saved by this monitoring service.
+- Run one backend process for the single shared webcam monitor. Do not start multiple server workers that would compete for the same camera.
+

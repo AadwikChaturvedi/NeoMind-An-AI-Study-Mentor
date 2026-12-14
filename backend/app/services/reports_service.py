@@ -17,7 +17,7 @@ from fpdf import FPDF
 from fpdf.enums import XPos, YPos
 
 from app.models.study_session import StudySession
-from app.services.analytics_service import compute_productivity_score
+from app.services.analytics_service import compute_productivity_score, session_distraction_count
 
 
 def _utcnow_naive() -> datetime:
@@ -63,11 +63,11 @@ def compute_report_summary(sessions: List[StudySession]) -> dict:
 
     week_ago = _utcnow_naive() - timedelta(days=7)
     distractions_this_week = sum(
-        s.distractions for s in sessions if s.created_at and s.created_at >= week_ago
+        session_distraction_count(s) for s in sessions if s.created_at and s.created_at >= week_ago
     )
 
     avg_productivity = sum(
-        compute_productivity_score(s.focus_score, s.distractions) for s in sessions
+        compute_productivity_score(s.focus_score, session_distraction_count(s)) for s in sessions
     ) / len(sessions)
 
     return {
