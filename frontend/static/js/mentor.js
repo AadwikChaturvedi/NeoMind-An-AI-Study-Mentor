@@ -96,10 +96,14 @@ async function replyTo(userText) {
   showTypingIndicator();
 
   try {
+    const controller = new AbortController();
+    const requestTimeoutId = setTimeout(() => controller.abort(), 35_000);
+
     const res = await fetch(MENTOR_API_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ message: userText }),
+      signal: controller.signal,
     });
 
     if (!res.ok) {
@@ -111,9 +115,14 @@ async function replyTo(userText) {
     const data = await res.json();
     addMessage("mentor", data.reply);
   } catch (err) {
-    console.error("Failed to reach the mentor:", err);
-    addMessage("mentor", "Couldn't reach the mentor right now. Check your connection and try again.");
+    if (err.name === "AbortError") {
+      addMessage("mentor", "The Mentor request took too long and was stopped. Please try again.");
+    } else {
+      console.error("Failed to reach the mentor:", err);
+      addMessage("mentor", "Couldn't reach the mentor right now. Check your connection and try again.");
+    }
   } finally {
+    if (typeof requestTimeoutId !== "undefined") clearTimeout(requestTimeoutId);
     // Single cleanup point for both the success and failure paths, so
     // there's exactly one place responsible for removing the typing
     // indicator and re-enabling input — not duplicated per branch.
