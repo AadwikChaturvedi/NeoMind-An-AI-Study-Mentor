@@ -1,349 +1,220 @@
 # Emotion Detector
 
-Standalone emotion-detection component, refactored out of the original
-Colab notebook so training and inference are fully separate. **Not yet
-wired into NeoMind's FastAPI backend** — that's a later phase.
+## Overview
+
+The Emotion Detector is NeoMind AI's webcam-based facial emotion detection and basic study-focus monitoring component. It uses a webcam frame to locate a face, classifies a crop of the detected face with a trained PyTorch CNN, and tracks simple focus-related signals from whether a face remains visible.
+
+Emotion labels are supplementary information. They are not used to calculate the focus state, focus score, or distraction count.
+
+The component has two ways to run:
+
+- **Standalone detector:** `monitor.py` opens a local OpenCV window for webcam inference and displays the emotion prediction and focus-monitor output.
+- **NeoMind integration:** the reusable `MonitoringService` is called by the FastAPI monitoring routes. It publishes status and a webcam preview for the study timer and supplies monitoring metrics that are saved with study sessions and used by Analytics.
+
+Training is separate from inference. Starting NeoMind or starting a monitoring session does not train the model.
+
+## Architecture
+
+The high-level flow is:
+
+```text
+Webcam
+   ↓
+Face Detection
+   ↓
+Face Crop
+   ↓
+Emotion Model
+   ↓
+Focus Monitoring
+   ↓
+NeoMind API
+   ↓
+Study Session / Analytics
+```
+
+The focus monitor receives the face-detected signal alongside the optional emotion label. It uses face visibility and elapsed time—not the emotion prediction—to update focus state and metrics.
 
 ## Files
 
-| File | Responsibility |
+| File or folder | Purpose |
 |---|---|
-| `model.py` | CNN architecture, shared preprocessing, checkpoint save/load. No training, no dataset access, no webcam. Safe to import from anywhere, including later from NeoMind's backend. |
-| `face_detector.py` | OpenCV Haar-cascade face detection and cropping. Only depends on OpenCV — no torch, no model. Safe to import and test on its own. |
-| `focus_monitor.py` | Turns a stream of face-detected/not observations into a focus state, score, and distraction count. Only depends on the standard library `time` module — no cv2, no torch, no model. Safe to import and test on its own. |
-| `train.py` | Trains the model and saves the best checkpoint to `models/trained_model.pth`. Only runs when executed directly (`python train.py`) — never on import, and never automatically when NeoMind starts. |
-| `monitor.py` | Loads the saved checkpoint, detects a face in each webcam frame, classifies **the face crop** (never the whole frame), and feeds the face-detected signal into a `FocusMonitor`. Never trains, never imports `train.py`. Exits with a clear message (no stack trace) if no trained model exists yet. |
-| `models/` | Where `trained_model.pth` lands after training. Empty right now — the original checkpoint was never committed and no longer exists, so this needs to be retrained. |
+| `train.py` | Explicit training entry point. Loads images arranged in emotion-class subfolders, trains the CNN, evaluates it on a validation split, and saves the best checkpoint. It runs only when invoked directly. |
+| `model.py` | Defines the CNN, training and inference transforms, device selection, checkpoint save/load functions, and webcam-frame preprocessing. Importing it does not train or access the dataset. |
+| `monitor.py` | Standalone webcam inference program. Loads the saved checkpoint, detects the largest face, classifies its crop, updates a `FocusMonitor`, and displays the results in an OpenCV window. Press `q` to quit. |
+| `face_detector.py` | Uses OpenCV's bundled frontal-face Haar cascade to detect face boxes and crop a face from a BGR frame. The boxes are sorted largest first. |
+| `focus_monitor.py` | Tracks face visibility, focus state, distraction count, total distraction time, monitored time, and the heuristic focus score. It has no OpenCV or PyTorch dependency. |
+| `monitoring/monitoring_service.py` | Reusable threaded webcam monitoring service used by NeoMind. It owns camera capture, runs face detection and optional emotion inference, updates focus metrics, and publishes JPEG preview frames and status. |
+| `monitoring/__init__.py` | Exposes `MonitoringService` from the monitoring package. |
+| `models/trained_model.pth` | Trained model checkpoint used by default for inference. The checkpoint stores the model weights, class names, and image size. |
+| `models/README.md` | Notes about the model checkpoint directory. |
 
-## Setup
+## Model
 
+### Framework and architecture
+
+- **Framework:** PyTorch, with torchvision for image transforms and dataset loading.
+- **Architecture:** a convolutional neural network (CNN) with three convolution/ReLU/max-pooling blocks followed by a fully connected classifier.
+- **Default image size:** 64 × 64 pixels.
+- **Default inference device:** CUDA when PyTorch reports it is available; otherwise CPU.
+
+### Input format and preprocessing
+
+The live pipeline starts with an OpenCV BGR webcam frame. After face detection, the selected face is cropped and passed through the same evaluation preprocessing used for model images:
+
+1. Convert the BGR crop to RGB for image conversion.
+2. Convert to grayscale with three output channels.
+3. Resize to the checkpoint's image size (64 × 64 for the current default model).
+4. Convert to a tensor.
+5. Normalize using the ImageNet channel mean and standard deviation.
+6. Add a batch dimension before inference.
+
+The model therefore receives a normalized tensor with three channels, rather than the full webcam frame.
+
+### Supported emotions / classes
+
+Class names are **not hard-coded** in the inference code. They are read from the `class_names` value saved in the trained checkpoint. During training, torchvision's `ImageFolder` derives the class names from the dataset's immediate subfolder names.
+
+Consequently, the exact labels supported by a particular checkpoint are the labels stored in that checkpoint. The training dataset must contain at least two class folders. Do not assume that a label list from an older dataset or an earlier training run applies to the current checkpoint.
+
+### Model file location
+
+The default checkpoint path is:
+
+```text
+Emotion_Detector/models/trained_model.pth
 ```
-pip install torch torchvision "opencv-python<5" pillow
+
+This file is present in the repository. The checkpoint contains `model_state`, `class_names`, and `img_size`. If it is missing or invalid, inference reports the loading problem; it does not silently start training.
+
+## Running the Detector
+
+Run commands from the project root unless a step says otherwise.
+
+### 1. Install dependencies
+
+The root `requirements.txt` includes the project's FastAPI dependencies and the detector's PyTorch, torchvision, and OpenCV dependencies. Install them in the project's virtual environment:
+
+```powershell
+python -m pip install -r requirements.txt
 ```
 
-These aren't in the main `requirements.txt` yet — deliberately, since
-this phase isn't integrated with the FastAPI backend.
+The face detector uses OpenCV's Haar cascade data bundled with OpenCV. The project pins `opencv-python<5`.
 
-**Pin OpenCV below version 5.** OpenCV 5.0 moved `CascadeClassifier`
-out of the base package and into opencv_contrib — a plain
-`pip install opencv-python` grabs 5.0 and `face_detector.py` fails
-with `AttributeError: module 'cv2' has no attribute 'CascadeClassifier'`.
-If you already hit this: `pip uninstall opencv-python -y` then
-reinstall with the pin above.
+### 2. Train the model
 
-## 1. Get the dataset in place
+Training data must use the torchvision `ImageFolder` layout: the directory passed as `--data-dir` directly contains one subfolder per emotion class, and each class folder contains its images.
 
-Point `--data-dir` at a folder that directly contains one sub-folder
-per emotion:
+Example layout:
 
-```
-data/
-    Angry/
-    Fear/
-    Happy/
-    Neutral/
-    Sad/
-    Suprise/
+```text
+Emotion_Detector/
+    data/
+        Class_A/
+            image_001.jpg
+            ...
+        Class_B/
+            image_001.jpg
+            ...
 ```
 
-This matches the `Testing` folder already used (6 classes, ~7k images,
-~49% validation accuracy last time it was trained — real room to
-improve). `train.py` reads whatever class folders it finds rather than
-hard-coding names, so pointing `--data-dir` at `archive (3)`'s `train/`
-folder (8 classes) instead works the same way.
+Replace the example class-folder names with the actual classes in your dataset.
 
-## 2. Train
+Run training:
 
-```
+```powershell
 cd Emotion_Detector
-python train.py --data-dir /path/to/data
+python train.py --data-dir ./data
 ```
 
-Prints train/val loss and accuracy every epoch and saves the best
-checkpoint (by validation accuracy) to `models/trained_model.pth`. On
-CPU, expect roughly what the original run took: ~30s/epoch on the
-6-class Testing set. Useful flags:
+The defaults are 30 epochs, batch size 32, learning rate 0.001, and validation split 0.2. Optional arguments include `--epochs`, `--batch-size`, `--lr`, `--val-split`, `--num-workers`, `--seed`, `--patience`, and `--output`.
 
-- `--epochs`, `--batch-size`, `--lr`, `--val-split` — same meaning as
-  the original notebook, with the same defaults (30 / 32 / 0.001 / 0.2).
-- `--num-workers` — defaults to 2 instead of the original 12, which
-  was tuned for a Colab GPU runtime and oversubscribes a normal machine.
-- `--patience N` — stop early after N epochs with no validation
-  improvement (default 0 = train the full `--epochs`). Worth using:
-  the last run's validation accuracy peaked after epoch 1 and never
-  improved again while training accuracy kept climbing, i.e. it was
-  overfitting for the remaining 29 epochs.
-- `--seed` — makes the train/validation split repeatable (default 42).
+The best checkpoint by validation accuracy is saved to `models/trained_model.pth` by default. Training occurs only when `train.py` is executed; it is not part of application startup or monitoring startup.
 
-Two correctness fixes from the original notebook are folded in here:
+### 3. Run standalone webcam monitoring
 
-- **Validation transform bug.** The original ran `random_split()` on
-  one `ImageFolder`, then reassigned `val.dataset.transform` — but
-  `random_split()` returns views over the *same* underlying dataset
-  object, so that reassignment silently changed the transform for the
-  training split too (both ended up augmented). `train.py` builds two
-  independent `ImageFolder` instances, one per transform, and slices
-  both with the same random indices — same split, genuinely separate
-  transforms.
-- **Grayscale handling.** `get_train_transform` / `get_eval_transform`
-  now include `Grayscale(num_output_channels=3)`. This is a no-op for
-  images that are already grayscale (the likely case for this dataset)
-  and, either way, guarantees a webcam's 3-channel color frame is
-  preprocessed the same way as a grayscale training image at inference
-  time — that mismatch was invisible in training but would have
-  silently hurt live accuracy.
+From the `Emotion_Detector` directory:
 
-## 3. Run inference
-
-```
+```powershell
 python monitor.py
+```
+
+Optional arguments:
+
+```powershell
 python monitor.py --model ./models/trained_model.pth --camera 0
-python monitor.py --min-face 25   # pick up faces farther from the camera
+python monitor.py --min-face 25
+python monitor.py --distraction-threshold 5
 ```
 
-Opens the given webcam. Each frame now goes through OpenCV's frontal-face
-Haar cascade (bundled with `opencv-python` — nothing extra to install)
-before the model ever sees it:
+The standalone program detects and classifies the largest face in each frame. If no face is found, it skips emotion classification for that frame and continues running. Press `q` in the OpenCV window to exit.
 
-```
-frame -> detect largest face -> draw its box -> crop it
-       -> same preprocessing as training -> model -> label + confidence
-       -> label drawn just above the box
-```
+### 4. Integrate with NeoMind
 
-If no face is found, the frame is shown with an amber "No face detected"
-notice instead — the loop keeps running either way, it just skips
-classification for that frame. Press `q` to quit.
+The FastAPI application imports the reusable service through `backend/app/services/monitoring_manager.py`. The API routes are registered by `backend/app/main.py`.
 
-Only the single largest face is boxed and classified, on purpose —
-this phase's pipeline is one face in, one prediction out. `face_detector.py`
-can return every face it finds (`detect_faces(..., max_faces=None)`) for
-whenever multi-face support is wanted later; `monitor.py` just doesn't
-ask for that yet.
+Start the application from the project root:
 
-`--min-face` controls the smallest face (in pixels) the detector will
-even look for. The default (40px) is a reasonable starting point, but
-Haar cascades get less reliable the smaller a face gets — if faces at
-your actual "different distances" test aren't being picked up, lower
-this rather than assuming something's broken.
-
-## 4. Focus monitoring
-
-`monitor.py` now feeds the face-detected signal into a `FocusMonitor`
-(from `focus_monitor.py`) every frame, and shows its output as a status
-panel bottom-left of the window:
-
-```
-Focus: FOCUSED  Score: 92.4
-Distractions: 1  (4.2s)
-Monitored: 38.6s
+```powershell
+python -m uvicorn app.main:app --reload --app-dir backend
 ```
 
-```
-python monitor.py --distraction-threshold 5   # more tolerant of brief look-aways
-```
+The monitoring endpoints are:
 
-**What this is, and what it deliberately is NOT.** This is a
-prototype heuristic based on exactly one signal — whether a face is
-visible. It does not measure attention or concentration, and nothing
-here infers a psychological state from the emotion prediction; emotion
-is carried through purely as supplementary information; it never
-affects `focus_state`, `focus_score`, or `distraction_count`.
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `POST` | `/monitor/start` | Requests that the webcam monitoring worker starts. |
+| `GET` | `/monitor/status` | Returns the latest camera, face, emotion, focus, and distraction status. |
+| `GET` | `/monitor/preview` | Streams the monitor's latest webcam frames as an MJPEG preview while monitoring is running. |
+| `POST` | `/monitor/stop` | Stops monitoring and releases the camera. |
 
-**States:**
+The study timer can request monitoring when a session starts. It polls the status endpoint, and when the session ends it stops monitoring, retrieves the final metrics, and submits the session to `POST /sessions`. If camera monitoring is unavailable, the timer itself continues; the session can still be saved with monitoring metrics empty or unavailable.
 
-- `focused` — a face is visible right now.
-- `no_face` — no face right now, but for less than
-  `--distraction-threshold` seconds (default 3s). A quick glance away,
-  not (yet) counted as a distraction.
-- `distracted` — no face for `--distraction-threshold` seconds or
-  more. `distraction_count` goes up exactly once per continuous
-  absence — not once per frame while it continues — and the time is
-  added to `total_distraction_time`.
+Saved monitoring fields include whether monitoring was enabled/available, the last face/emotion/focus state, monitor focus score, monitor distraction count, total distraction time, and total monitored time. The Analytics service prefers monitoring metrics for monitored sessions and retains the existing fields for sessions without monitoring.
 
-**`focus_score`** is a plain, transparent formula, not a model:
+## Focus Monitoring
 
-```
-focus_score = 100 * (1 - total_distraction_time / total_monitored_time)
-```
+### Observable signals
 
-A short look-away that never crosses the threshold doesn't touch this
-score at all — the "no_face" grace period contributes nothing to
-`total_distraction_time`. `total_distraction_time` itself is *live*: it
-already includes the current in-progress distraction, and grows from
-the exact moment the threshold was crossed (not from whenever the next
-frame happens to notice), so it doesn't sit frozen mid-distraction and
-jump on recovery.
+The current focus monitor uses one primary observable signal:
 
-`focus_monitor.py` has no cv2/torch dependency at all — it's a plain
-Python class driven by `update(face_detected, emotion=None, now=...)`,
-so it's reusable wherever NeoMind ends up wiring this in (the FastAPI
-backend, a different capture loop, tests) without dragging in OpenCV or
-torch just to track state.
+- **Face visible:** the face detector found a face in the current webcam frame.
+- **Face absent:** the face detector did not find a face in the current frame.
 
-## What's deliberately out of scope here
+The integrated monitoring service requests at most one face per frame; the face detector sorts detections by area, so the largest detected face is selected. A temporary face absence is treated as a grace period rather than an immediate distraction.
 
-- No FastAPI route, no NeoMind integration.
-- No architecture changes — same CNN as the notebook (generalized to
-  any `img_size`, but the math is identical at `IMG_SIZE=64`).
-- No face detector beyond OpenCV's built-in Haar cascade — no extra
-  CV framework, no DNN-based detector. Haar is CPU-friendly and ships
-  with `opencv-python` already, which is what was asked for.
-- Only the frontal face is detected — a face turned well to the side,
-  tilted a lot, or looking down won't register. That's an inherent
-  limit of this cascade, not a bug; worth knowing given NeoMind's
-  eventual use case (a student not facing the screen is itself a
-  meaningful signal — see the focus monitor above, which now does
-  exactly that.
-- No FastAPI integration for the focus monitor either — same as the
-  emotion pipeline, this phase is standalone.
-- `focus_score` is a simple ratio, not anything scientific. It doesn't
-  account for how *recent* distractions were, doesn't weight short vs.
-  long absences differently, and treats "no data yet" as a perfect
-  100 — all deliberate simplicity, worth knowing before this number
-  gets shown to a student as if it meant more than it does.
+### States and threshold
 
-## Testing status — focus monitoring (this phase)
+The default distraction threshold is **3 seconds** of continuous face absence:
 
-Unlike face detection, `focus_monitor.py` has zero dependency on cv2,
-torch, or a camera — it's a plain Python class driven by timestamps —
-so this phase got a real, deterministic automated test suite (a
-virtual clock, not `time.sleep`), 45 assertions covering:
+- `focused`: a face is currently detected.
+- `no_face`: no face is detected, but the continuous absence is shorter than the threshold.
+- `distracted`: the continuous absence has reached the threshold.
 
-- constant presence (stays `focused`, nothing ever counted)
-- a brief absence under the threshold (`no_face`, not counted, score
-  untouched) and recovery without ever counting
-- an absence crossing the threshold (`distracted`, `distraction_count`
-  incremented exactly once — confirmed it does **not** re-increment on
-  every subsequent frame while still absent)
-- recovery after a counted distraction (`total_distraction_time`
-  settles and stops growing)
-- three separate prolonged absences → count == 3, not more
-- ten short blips that never cross the threshold → count stays 0
-- the `focus_score` formula checked against its own definition by hand
-- the very first call (zero elapsed time) → `focus_score` defaults to
-  100 with no division-by-zero
-- the exact boundary — `absence_duration == threshold` — counts as
-  distracted; one instant under does not
-- an invalid (zero/negative) threshold is rejected
-- `emotion` is passed through unchanged and confirmed to have zero
-  effect on `focus_state`/`focus_score`/`distraction_count`
-- `snapshot()` contains exactly the required keys, plus
-  `total_monitored_time`
-- `reset()` zeroes every counter while keeping the configured threshold
+A continuous absence increments `distraction_count` once, not once per frame. Time from the threshold crossing onward contributes to `total_distraction_time`. The threshold can be configured when constructing the service or using `--distraction-threshold` with the standalone monitor.
 
-Two real (small) issues turned up while writing these tests and were
-fixed, not just documented: total_distraction_time now reflects the
-exact moment a distraction started (backdated to when the threshold
-was actually crossed, since that moment is knowable exactly) rather
-than the frame that happened to detect it — otherwise it would read 0
-on the exact frame a distraction is first flagged and only start
-growing on the next one.
+### Focus score
 
-Also ran the real, non-synthetic pipeline this phase enables: real
-`face_detector.detect_faces()` output (not a hand-written boolean) fed
-into a real `FocusMonitor` across a focused → absent → distracted →
-recovered sequence, confirming the two files work together exactly as
-`monitor.py`'s loop uses them — the state transitions landed on the
-correct frame given the configured threshold.
+The score is a transparent prototype heuristic:
 
-**Not run in this environment:** the live webcam version — same
-limitation as every phase so far (no camera, no room for
-torch/torchvision here). The status panel's layout (bottom-left,
-clear of the top-left "no face" notice and the per-face label) was
-checked with synthetic frames, but seeing it update live, and reading
-the numbers as you deliberately look away for different lengths of
-time, is worth doing on your machine:
-
-```
-python monitor.py
+```text
+focus_score = 100 × (1 − total_distraction_time / total_monitored_time)
 ```
 
-Try a deliberately short glance away (should show `no_face`, count
-stays put) and a longer one past your threshold (should flip to
-`distracted`, red panel text, count goes up by exactly 1).
+It is clamped to the range 0–100. Short face absences that do not cross the distraction threshold do not add to distraction time.
 
-## Testing status — face detection (Phase 3)
+**This focus score is not a scientifically validated measurement of attention, concentration, learning, or productivity.** Being visible to a camera does not prove that someone is studying, and looking away from the screen does not necessarily mean that someone is distracted. Emotion predictions do not affect this score or the distraction calculations.
 
-Verified in this environment, with real synthetic-image tests (not
-just a read-through) against `face_detector.py` directly:
+## Limitations
 
-- **One face**: detected correctly on a standard test photo, and on a
-  synthetic frame with a face placed off-centre, at the left edge, and
-  in a corner.
-- **No face**: a plain background, pure random noise, and a black frame
-  all correctly return zero faces — no false positives, no crash.
-- **Different distances**, simulated as face width on a 640×480 frame:
-  reliable from ~100px down to the ~40px cutoff; **detection got
-  unreliable in between (missed at ~50–70px in these synthetic tests)**.
-  Real camera footage at a given distance may behave differently than a
-  resized photo does — treat this as "expect the middle distance range
-  to need `--min-face` tuning on your setup," not as an exact number to
-  trust blindly.
-- **Lighting**: tested at four brightness levels (normal, dim, very dim,
-  washed out via gamma correction) — the face was still detected at
-  every level in these tests. `equalizeHist()` is applied before
-  detection either way, cheap insurance for real uneven lighting even
-  though this particular synthetic test didn't show a with/without
-  difference.
-- **Multiple faces**: two real faces in one frame both get detected;
-  `max_faces=1` correctly keeps only the larger one.
-- **1280×720 frame**: the downscale-then-rescale-coordinates path was
-  checked — the returned box lands in the *original* frame's
-  coordinates, not the shrunk detection copy's.
-- **`crop_face()` edge cases**: a box flush against the frame edge, one
-  hanging fully off the frame, and a degenerate negative box all
-  handled without crashing (the last two correctly return `None`).
-- The updated `monitor.py`'s drawing logic (box, label, label-clamp
-  when a face is right at the top edge, the no-face notice) was
-  exercised directly with synthetic frames and boxes — no crashes.
+- **Lighting:** histogram equalization is applied to the grayscale image used for face detection, but very poor, uneven, or backlighting conditions can still reduce detection reliability and emotion-model quality.
+- **Camera quality and resolution:** low-resolution, noisy, blurred, or compressed frames can make faces harder to detect and classify.
+- **Face positioning:** the Haar cascade is for frontal faces. Strong side profiles, large head tilts, looking down, or a face outside the frame may be reported as no face.
+- **Multiple people:** the integrated monitoring service processes only the largest detected face. It does not track or identify multiple students.
+- **Model accuracy:** predictions depend on the training data, its class balance and quality, and how closely real webcam images match that data. The class label is a model prediction, not a verified emotional state.
+- **False positives and negatives:** face detection may miss a visible face or detect a non-face pattern; emotion predictions can also be incorrect or uncertain.
+- **Emotion stability:** the integrated service uses a short rolling vote and a confidence threshold to reduce rapid label changes. This does not guarantee correct predictions.
+- **Focus-monitor interpretation:** camera visibility is only a rough proxy. Reading a book beside the screen, taking notes, or briefly looking away can be counted as face absence; looking at the camera does not establish engagement.
+- **CPU performance:** face detection and CNN inference run locally. Performance depends on the computer, camera frame size, and available CPU/GPU resources. On a CPU-only machine, processing may be slower or less frequent.
+- **Camera availability:** another application holding the webcam, missing camera permissions, or a disconnected camera can prevent monitoring from starting. The study timer can continue without camera monitoring.
 
-**Not run in this environment:** the actual live webcam pipeline —
-this sandbox has no camera and still can't fit `torch`/`torchvision`
-(confirmed again this phase). This is the real test, on your machine:
-
-```
-python monitor.py
-```
-
-covering what was actually asked for — one face, no face, a few
-different distances from the camera, and normal indoor lighting. If a
-distance doesn't get picked up, try `--min-face` before assuming
-something's wrong; the synthetic tests above already suggest the
-40–100px range is where that's most likely to matter.
-
-## Testing status — training/inference wiring (Phase 2)
-
-Verified in this environment:
-- All three files parse and import cleanly against each other — every
-  name `train.py` and `monitor.py` import from `model.py` is checked
-  to actually exist there.
-- Traced the checkpoint contract end-to-end by hand: `save_checkpoint()`
-  writes exactly the three keys `load_model()` reads
-  (`model_state`, `class_names`, `img_size`), and `CNN.__init__` takes
-  `img_size` so a model built from a loaded checkpoint always matches
-  the checkpoint's own architecture, whatever `img_size` it was trained
-  with.
-- `monitor.py` calling `load_model()` on a path with no file present
-  hits the `FileNotFoundError` branch and prints the "run train.py
-  first" message rather than raising an unhandled traceback.
-
-**Not run in this environment:** an actual training pass, an actual
-checkpoint load, or webcam capture. This sandbox has no camera, and
-couldn't fit `torch`/`torchvision` in the disk space available
-(they're several GB with CUDA support bundled). Your machine already
-has a CUDA-capable Colab runtime, so training and the webcam test
-should run there — this is the smoke test worth doing next:
-
-```
-cd Emotion_Detector
-pip install torch torchvision opencv-python pillow
-python train.py --data-dir /path/to/data --epochs 2   # fast sanity run
-python monitor.py                                       # loads it, opens webcam
-```
-
-If the 2-epoch run trains, saves to `models/trained_model.pth`, and
-`monitor.py` loads that file and shows a live label on your webcam
-feed, the three files are wired correctly end-to-end — then rerun
-`train.py` without `--epochs 2` (or with `--patience`) for a real
-training pass.
