@@ -18,12 +18,36 @@ const chartOptionsBase = {
   },
 };
 
+function formatDistractionDuration(seconds) {
+  if (seconds === null || seconds === undefined) return "—";
+  const value = Number(seconds);
+  if (!Number.isFinite(value)) return "—";
+  if (value < 60) return `${value.toFixed(1)} s`;
+  const minutes = Math.floor(value / 60);
+  const remainingSeconds = Math.round(value % 60);
+  return `${minutes}m ${remainingSeconds}s`;
+}
+
 function renderStatCards(stats) {
+  const hasMonitoringFocus = stats.average_focus_score !== null && stats.average_focus_score !== undefined;
+  const hasDistractionDuration = stats.total_distraction_duration !== null && stats.total_distraction_duration !== undefined;
   const cards = [
     { label: "Sessions logged", value: stats.sessions_logged, accent: "violet" },
     { label: "Total distractions", value: stats.total_distractions, accent: "coral" },
     { label: "Avg. distractions / session", value: stats.average_per_session, accent: "amber" },
     { label: "Distraction-free sessions", value: stats.distraction_free_sessions, accent: "cyan" },
+    {
+      label: "Average monitored focus",
+      value: hasMonitoringFocus ? `${stats.average_focus_score.toFixed(1)} / 100` : "—",
+      accent: "cyan",
+      sub: hasMonitoringFocus ? `Across ${stats.monitoring_sessions} monitored sessions` : "No monitoring data yet",
+    },
+    {
+      label: "Total distraction time",
+      value: formatDistractionDuration(stats.total_distraction_duration),
+      accent: "coral",
+      sub: hasDistractionDuration ? "From saved monitoring sessions" : "No monitoring data yet",
+    },
   ];
   renderStatCardGrid("distraction-stats", cards);
 }
