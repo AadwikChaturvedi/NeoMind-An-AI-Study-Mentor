@@ -94,10 +94,11 @@ function removeTypingIndicator() {
 // --- Send the message, get Gemini's response back ---
 async function replyTo(userText) {
   showTypingIndicator();
+  let requestTimeoutId;
 
   try {
     const controller = new AbortController();
-    const requestTimeoutId = setTimeout(() => controller.abort(), 35_000);
+    requestTimeoutId = setTimeout(() => controller.abort(), 35_000);
 
     const res = await fetch(MENTOR_API_URL, {
       method: "POST",
