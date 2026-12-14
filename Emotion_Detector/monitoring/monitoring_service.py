@@ -78,14 +78,17 @@ class MonitoringService:
             worker.join(timeout=3.0)
 
         if worker is not None and worker.is_alive():
+            # Do not hold the resource lock while releasing the camera.
+            # The worker reads frames outside this lock, so release() can
+            # interrupt a blocked read instead of waiting behind it.
             with self._resource_lock:
                 camera = self._camera
-                if camera is not None:
-                    try:
-                        camera.release()
-                    except Exception:
-                        pass
-                    self._camera = None
+                self._camera = None
+            if camera is not None:
+                try:
+                    camera.release()
+                except Exception:
+                    pass
             worker.join(timeout=2.0)
 
         with self._lock:
@@ -172,9 +175,14 @@ class MonitoringService:
 
             while not self._stop_event.is_set():
                 with self._resource_lock:
-                    if self._camera is None:
-                        break
-                    ok, frame = self._camera.read()
+                    camera_for_read = self._camera
+                if camera_for_read is None:
+                    break
+
+                # VideoCapture.read() may block. Never hold _resource_lock
+                # across it, otherwise stop_monitoring() cannot release the
+                # camera to unblock the worker.
+                ok, frame = camera_for_read.read()
 
                 if not ok or frame is None:
                     if not self._stop_event.is_set():
@@ -247,14 +255,19 @@ class MonitoringService:
         except Exception as exc:
             self._set_error(f"Monitoring error: {exc}")
         finally:
-            if camera is not None:
+            should_release_camera = False
+            with self._resource_lock:
+                # stop_monitoring() may already have detached and released
+                # this camera to interrupt a blocked read. Release it here
+                # only when this worker still owns the shared reference.
+                if camera is not None and self._camera is camera:
+                    self._camera = None
+                    should_release_camera = True
+            if should_release_camera:
                 try:
                     camera.release()
                 except Exception:
                     pass
-            with self._resource_lock:
-                if self._camera is camera:
-                    self._camera = None
             self._set_preview_frame(None)
 
     def __enter__(self) -> "MonitoringService":
