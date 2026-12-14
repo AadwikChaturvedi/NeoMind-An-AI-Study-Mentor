@@ -12,7 +12,7 @@ from pydantic import BaseModel
 class SeriesData(BaseModel):
     """A simple labeled series — maps directly onto a Chart.js dataset."""
     labels: List[str]
-    values: List[Optional[float]]  # None = no sessions that day (gap in the line, not a 0)
+    values: List[Optional[float]]  # None = no valid data for that day
 
 
 class DistractionStats(BaseModel):
@@ -20,6 +20,9 @@ class DistractionStats(BaseModel):
     average_per_session: float
     sessions_logged: int
     distraction_free_sessions: int
+    average_focus_score: Optional[float] = None
+    total_distraction_duration: Optional[float] = None
+    monitoring_sessions: int = 0
 
 
 class AnalyticsSummary(BaseModel):
