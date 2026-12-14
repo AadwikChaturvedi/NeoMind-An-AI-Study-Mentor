@@ -134,18 +134,6 @@ NeoMind-AI/
 └── README.md
 ```
 
-## 🔐 Authentication
-
-NeoMind is designed to support user accounts so that each student can maintain their own:
-
-* Profile
-* Study sessions
-* Analytics
-* Reports
-* AI mentor interactions
-
-Passwords should never be stored directly; authentication should use secure password hashing and token-based authorization.
-
 ## 🚀 Getting Started
 
 ### 1. Clone the repository
@@ -196,12 +184,6 @@ Serve the frontend using the project's configured frontend server or development
 
 Webcam monitoring should be designed with privacy in mind. Camera processing should be limited to what is necessary for the focus-monitoring feature, and sensitive webcam data should not be unnecessarily stored.
 
-## 🧪 Project Status
-
-**Current status:** MVP in development.
-
-The project is being developed incrementally, with the major components being integrated and tested individually before final deployment.
-
 ## 🎓 Academic Purpose
 
 NeoMind AI is being developed as a **CBSE Class 12 Artificial Intelligence Capstone Project**. The project demonstrates the application of:
@@ -235,48 +217,3 @@ Potential future enhancements include:
 ---
 
 **NeoMind AI — Study smarter. Stay focused. Learn better.**
-
-## Phase 6 — FastAPI Monitoring Integration
-
-**Status: Implemented; local webcam preview and monitoring endpoints manually verified.**
-
-The reusable computer-vision monitor is exposed through the FastAPI backend. The camera is opened only after an explicit start request. The API and preview use the same camera capture session.
-
-### Run the backend
-
-From the repository root, activate the project's virtual environment, install dependencies, and run:
-
-```powershell
-python -m pip install -r requirements.txt
-python -m uvicorn app.main:app --reload --app-dir backend
-```
-
-Open the interactive API documentation at `http://127.0.0.1:8000/docs`.
-
-### Monitoring API
-
-| Method | Endpoint | Purpose |
-| --- | --- | --- |
-| POST | `/monitor/start` | Start the background monitoring worker. |
-| GET | `/monitor/status` | Read the latest face, emotion, and focus metrics. |
-| GET | `/monitor/preview` | View the live webcam feed as an MJPEG stream in a browser. |
-| POST | `/monitor/stop` | Stop monitoring and release the camera. |
-
-### Manual test sequence
-
-1. Call `POST /monitor/start` in Swagger.
-2. Wait briefly for the camera and first frame to initialize.
-3. Open `http://127.0.0.1:8000/monitor/preview` in a separate browser tab.
-4. Poll `GET /monitor/status` and confirm that the values update while monitoring runs.
-5. Call `POST /monitor/stop` and confirm that the camera is released and the preview stream ends.
-
-A successful `POST /monitor/start` response means the start request was accepted; use `GET /monitor/status` to check the worker's actual runtime state and any reported error. The preview endpoint returns HTTP 409 if monitoring has not started or the first frame is not ready.
-
-### Monitoring notes and limitations
-
-- The backend does not open an OpenCV desktop preview window. The live preview is served through `/monitor/preview`.
-- Face presence and absence are used as heuristic focus indicators. They do not measure attention scientifically.
-- Emotion inference is optional. If the model or checkpoint is unavailable, face/focus monitoring can continue with emotion reported as `unknown`.
-- Webcam frames are streamed for the live preview and are not intentionally saved by this monitoring service.
-- Run one backend process for the single shared webcam monitor. Do not start multiple server workers that would compete for the same camera.
-
